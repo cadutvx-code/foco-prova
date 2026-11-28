@@ -6489,7 +6489,7 @@ $("#cfgProvider").addEventListener("change", mostrarProvedor);
 $("#provaAntigaIn").addEventListener("change", e => { const fs = [...e.target.files]; e.target.value = ""; lerProvasAntigas(fs); });
 $("#novoArquivo").addEventListener("change", e => { S.novo.arquivos.push(...e.target.files); e.target.value = ""; desenharNovo(); });
 // Atualização automática: abas abertas por muito tempo (comum no celular) pegam a versão nova do site
-const VERSAO_APP = "2026-11-28-1955";
+const VERSAO_APP = "2026-11-28-2006";
 let ultimaChecagem = Date.now();
 async function checarVersao() {
   if (Date.now() - ultimaChecagem < 60000 || !/^https?:/.test(location.protocol)) return;
@@ -9821,16 +9821,16 @@ async function coletarFiguras(c, foco, status) {
 }
 
 /* ---------- cota: o servidor conta os pedidos do site todo e de cada aluno (dia da cota do Gemini) ---------- */
-async function cotaPDF(acao) {
+async function cotaPDF(acao, estilo) {
   const semConferir = TT("Não consegui conferir o limite de PDFs agora. Tente de novo em alguns minutos.", "No pude verificar el límite de PDFs ahora. Intenta de nuevo en unos minutos.");
   let d = null;
   try {
     const idToken = await NUVEM.user.getIdToken();
-    const r = await prazo(fetch(PAG_AUTO + "/pdf-cota", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken, acao }) }), 15000);
+    const r = await prazo(fetch(PAG_AUTO + "/pdf-cota", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken, acao, estilo }) }), 15000);
     d = await r.json();
   } catch (e) { console.warn("cota:", e); }
   if (d?.ok) return d;
-  const e = new Error(d?.motivo === "aluno" ? (ACESSO.liberado ? TT("Você já usou os seus PDFs de hoje. Amanhã tem mais.", "Ya usaste tus PDFs de hoy. Mañana hay más.") : TT("No plano grátis dá para fazer 1 resumo em PDF por dia. Amanhã tem mais; no Pro são 3 por dia.", "En el plan gratis puedes hacer 1 resumen en PDF por día. Mañana hay más; en el Pro son 3 por día."))
+  const e = new Error(d?.motivo === "aluno" ? (ACESSO.liberado ? TT(`Você já fez os ${estilo === "ficha" ? "PDFs de ficha visual" : "guias em PDF"} de hoje (5 por dia de cada estilo). Amanhã tem mais.`, `Ya hiciste los ${estilo === "ficha" ? "PDF de ficha visual" : "PDF de guía"} de hoy (5 por día de cada estilo). Mañana hay más.`) : TT(`No plano grátis dá para fazer 1 ${estilo === "ficha" ? "ficha visual" : "guia em PDF"} por dia. Amanhã tem mais; no Pro são 5 por dia de cada estilo.`, `En el plan gratis puedes hacer 1 ${estilo === "ficha" ? "ficha visual" : "guía en PDF"} por día. Mañana hay más; en el Pro son 5 por día de cada estilo.`))
     : d?.motivo === "tentativas" ? TT("A IA falhou várias vezes hoje. Tente de novo amanhã.", "La IA falló varias veces hoy. Intenta de nuevo mañana.")
     : d?.motivo === "site" ? TT("Os resumos em PDF de hoje acabaram. Amanhã tem mais; quiz e tutor continuam normais.", "Los resúmenes en PDF de hoy se terminaron. Mañana hay más; quiz y tutor siguen normales.") : semConferir);
   e.cota = true; throw e;
@@ -9885,7 +9885,7 @@ function figuraFinal(f, p) {
 }
 // um pedido contado no servidor, só no modelo principal (os de 20 por dia ficam para quiz e tutor)
 async function pedirRP(system, content) {
-  await cotaPDF("pedir");
+  await cotaPDF("pedir", "guia");
   let parcial = "";
   try { return { texto: await chamarGemini(cfg(), { system, messages: [{ role: "user", content }], maxTokens: 24000, fundo: true, ferr: "pdf", modelos: MODELOS_GEMINI.slice(0, 1), aoParcial: t => parcial = t }) }; }
   catch (e) { return { texto: parcial, erro: e }; }
@@ -9900,7 +9900,7 @@ const FICHA_CORES = [{ b: "#2f6fdc", f: "#eaf2fd" }, { b: "#2e9b57", f: "#e9f7ee
 const SCH_FICHA = obj({ fichas: arr(obj({ titulo: str, subtitulo: str, colunas: arr(obj({ nome: str, sub: str, topicos: arr(obj({ titulo: str, itens: arr(str) })) })), tabela: obj({ cabecalho: arr(str), linhas: arr(arr(str)) }), pontos: arr(str) })) });
 const REGRAS_FICHA = `Você monta FICHAS VISUAIS de revisão para prova (como um cartaz-resumo de uma página por tema), só com o que está no material. Serve para QUALQUER matéria (fisiologia, anatomia, bioquímica, farmacologia, microbiologia, história, direito, física…): não existe um molde fixo.
 PRIMEIRO descubra qual é a matéria e o tipo de conteúdo; DEPOIS escolha a organização que melhor resume ESTE material.
-- De 1 a 3 fichas: uma por grande tema do material. Se houver guia do estudante, siga só o que ela pede.
+- UMA ficha para CADA material enviado (cada material começa com "### nome"); um material longo com dois grandes temas bem diferentes pode ter 2 fichas. Nunca junte materiais diferentes na mesma ficha. Se houver guia do estudante, siga só o que ela pede.
 - "colunas" = de 1 a 4 blocos lado a lado. Escolha o que faz sentido para o assunto:
   • itens do mesmo tipo para COMPARAR (bactérias, doenças, hormônios, fármacos, músculos, períodos históricos, leis);
   • ou as ETAPAS / FASES de um processo (ex.: fisiologia → fases do potencial de ação, etapas da coagulação, fases do ciclo cardíaco);
@@ -9978,28 +9978,40 @@ async function gerarFicha(c) {
   S.rp = { cid: c.id, txt: "" }; render();
   const status = t => { if (S.rp) S.rp.txt = t; const el = $("#rpStatus"); if (el) el.textContent = t; };
   try {
-    status(TT("Montando a ficha visual… (uns 30 segundos)", "Armando la ficha visual… (unos 30 segundos)"));
-    await cotaPDF("pedir");
-    const material = partesDoMapa(ativos(c), guia, 1, 60000)[0];
-    let texto = "";
-    try {
-      texto = await chamarGemini(cfg(), {
-        system: [{ type: "text", text: SYS_BASE + linhaIdioma(c) + "\n" + REGRAS_FICHA }, { type: "text", text: `<materiais>\n${material}\n</materiais>` }],
-        messages: [{ role: "user", content: `Monte as fichas visuais deste material, no formato com marcas @@.${c.materia ? `\nMatéria do caderno: ${c.materia} (escolha colunas e tópicos próprios desta matéria).` : ""}${guia ? `\nGuia do estudante (siga só isto):\n<guia>\n${guia}\n</guia>` : ""}` }],
-        maxTokens: 9000, fundo: true, ferr: "pdf", modelos: MODELOS_GEMINI.slice(0, 1), aoParcial: t => texto = t
-      });
-    } catch (e) { if (!texto) throw e; } // caiu no meio: aproveita o que chegou
-    const r = lerFicha(texto);
-    const limpa = t => textoIA(String(t || "")).replace(/\s+/g, " ").trim();
-    const fichas = (r?.fichas || []).map(f => ({
-      titulo: limpa(f.titulo), subtitulo: limpa(f.subtitulo),
-      colunas: (f.colunas || []).slice(0, 4).map(k => ({ nome: limpa(k.nome), sub: semNA(limpa(k.sub)), topicos: (k.topicos || []).slice(0, 9).map(t => ({ titulo: limpa(t.titulo), itens: (t.itens || []).map(limpa).filter(x => x && !NAO_APLICA.test(x) && !NAO_APLICA.test(x.replace(/^[^:]{1,40}:\s*/, ""))).slice(0, 4) })).filter(t => t.titulo && !NAO_APLICA.test(t.titulo) && t.itens.length) })).filter(k => k.nome && k.topicos.length),
-      tabela: tabelaSemNA(f.tabela),
-      pontos: (f.pontos || []).map(limpa).filter(x => x && !NAO_APLICA.test(x)).slice(0, 6)
-    })).filter(f => f.titulo && f.colunas.length).slice(0, 3);
+    // uma ficha por material (PDF/caderno): os materiais vão em grupos de até 4 (cada grupo = 1 pedido à IA), sem cortar tudo num texto só
+    const mats = ativos(c), grupos = []; let g = null;
+    for (const m of mats) {
+      const txt = partesDoMapa([m], guia, 1, 28000)[0];
+      if (!g || g.n >= 4 || g.txt.length + txt.length > 60000) grupos.push(g = { n: 0, txt: "", nomes: [] });
+      g.n++; g.txt += (g.txt ? "\n\n" : "") + txt; g.nomes.push(m.nome);
+    }
+    const limpa = t => textoIA(String(t || "")).replace(/\s+/g, " ").trim(), fichas = []; let falha = null;
+    for (const [gi, gr] of grupos.entries()) {
+      status(grupos.length > 1 ? TT(`Montando a ficha visual… parte ${gi + 1} de ${grupos.length} (uns 30 segundos cada)`, `Armando la ficha visual… parte ${gi + 1} de ${grupos.length} (unos 30 segundos cada una)`) : TT("Montando a ficha visual… (uns 30 segundos)", "Armando la ficha visual… (unos 30 segundos)"));
+      let texto = "";
+      try {
+        await cotaPDF("pedir", "ficha");
+        try {
+          texto = await chamarGemini(cfg(), {
+            system: [{ type: "text", text: SYS_BASE + linhaIdioma(c) + "\n" + REGRAS_FICHA }, { type: "text", text: `<materiais>\n${gr.txt}\n</materiais>` }],
+            messages: [{ role: "user", content: `Monte as fichas visuais destes ${gr.n} ${gr.n === 1 ? "material" : "materiais"}, no formato com marcas @@: UMA ficha para CADA material (cada um começa com "### nome"), na mesma ordem: ${gr.nomes.map(n => `"${n}"`).join(", ")}. Se um material for longo e tiver dois grandes temas bem diferentes, pode fazer 2 fichas para ele. Nunca junte dois materiais numa ficha só.${c.materia ? `\nMatéria do caderno: ${c.materia} (escolha colunas e tópicos próprios desta matéria).` : ""}${guia ? `\nGuia do estudante (siga só isto):\n<guia>\n${guia}\n</guia>` : ""}` }],
+            maxTokens: 16000, fundo: true, ferr: "pdf", modelos: MODELOS_GEMINI.slice(0, 1), aoParcial: t => texto = t
+          });
+        } catch (e) { if (!texto) throw e; } // caiu no meio: aproveita o que chegou
+      } catch (e) { if (e.cota || !fichas.length) { falha = e; } console.warn("ficha, parte " + (gi + 1) + ":", e); if (e.cota) break; continue; }
+      const r = lerFicha(texto);
+      fichas.push(...(r?.fichas || []).map(f => ({
+        titulo: limpa(f.titulo), subtitulo: limpa(f.subtitulo),
+        colunas: (f.colunas || []).slice(0, 4).map(k => ({ nome: limpa(k.nome), sub: semNA(limpa(k.sub)), topicos: (k.topicos || []).slice(0, 9).map(t => ({ titulo: limpa(t.titulo), itens: (t.itens || []).map(limpa).filter(x => x && !NAO_APLICA.test(x) && !NAO_APLICA.test(x.replace(/^[^:]{1,40}:\s*/, ""))).slice(0, 4) })).filter(t => t.titulo && !NAO_APLICA.test(t.titulo) && t.itens.length) })).filter(k => k.nome && k.topicos.length),
+        tabela: tabelaSemNA(f.tabela),
+        pontos: (f.pontos || []).map(limpa).filter(x => x && !NAO_APLICA.test(x)).slice(0, 6)
+      })).filter(f => f.titulo && f.colunas.length));
+    }
+    if (fichas.length > 30) fichas.length = 30;
+    if (!fichas.length && falha) throw falha;
     if (!fichas.length) throw new Error(TT("A IA está ocupada agora. Tente de novo em alguns minutos.", "La IA está ocupada ahora. Intenta de nuevo en unos minutos."));
     const res = { id: uid(), criado: Date.now(), ficha: true, titulo: fichas.length === 1 ? fichas[0].titulo : fichas.map(f => f.titulo).join(" · ").slice(0, 120), es: idiomaCaderno(c) === "es", fichas, fontes: ativos(c).map(m => m.nome), secoes: [] };
-    gastar(); cotaPDF("pronto").catch(() => {});
+    gastar(); cotaPDF("pronto", "ficha").catch(() => {});
     const cad = S.cadernos.find(x => x.id === c.id) || c; (cad.resumosPdf ||= []).unshift(res); cad.resumosPdf = cad.resumosPdf.slice(0, 12); await salvar(cad);
     S.rp = null; render();
     toast(TT(`Ficha visual pronta (${fichas.length} ${fichas.length === 1 ? "página" : "páginas"}).`, `Ficha visual lista (${fichas.length} ${fichas.length === 1 ? "página" : "páginas"}).`));
@@ -10109,7 +10121,7 @@ async function gerarResumoPDF() {
       }
       res.secoes.push({ titulo: s.titulo, partes, figs: fs });
     }
-    if (lido.fim) { origTx("readwrite", s => s.delete("rpc-" + c.id)).catch(() => {}); gastar(); cotaPDF("pronto").catch(() => {}); } // resumo cortado pela IA não gasta o PDF do dia
+    if (lido.fim) { origTx("readwrite", s => s.delete("rpc-" + c.id)).catch(() => {}); gastar(); cotaPDF("pronto", "guia").catch(() => {}); } // resumo cortado pela IA não gasta o PDF do dia
     const cad = S.cadernos.find(x => x.id === c.id) || c; (cad.resumosPdf ||= []).unshift(res); cad.resumosPdf = cad.resumosPdf.slice(0, 12); await salvar(cad);
     S.rp = null; render();
     const nf = res.secoes.reduce((n, s) => n + s.figs.length, 0);
@@ -10229,11 +10241,11 @@ function cartaoResumoPDF(c) {
   const ficha = estiloPDF() === "ficha";
   const opcao = (id, ic, pt, es, dpt, des) => `<button class="pdf-estilo ${estiloPDF() === id ? "on" : ""}" data-act="pdfEstilo" data-id="${id}">${iconeSVG(ic)}<span><b>${TT(pt, es)}</b><small>${TT(dpt, des)}</small></span></button>`;
   return `<div class="card stack"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:10px"><div><h2 style="margin:0">${TT("Gerar PDF", "Generar PDF")}</h2><div class="muted" style="font-size:13px">${TT("Escolha o estilo:", "Elige el estilo:")}</div></div></div>
-    <div class="pdf-estilos">${opcao("guia", "livro", "Guia completo", "Guía completa", "Texto detalhado, tabelas, imagens dos seus materiais e simulado. Para estudar a matéria.", "Texto detallado, tablas, imágenes de tus materiales y simulacro. Para estudiar la materia.")}${opcao("ficha", "grafico", "Ficha visual", "Ficha visual", "Uma página por tema, em colunas coloridas, com quadro comparativo e pontos-chave. Para revisar rápido.", "Una página por tema, en columnas de colores, con cuadro comparativo y puntos clave. Para repasar rápido.")}</div>
+    <div class="pdf-estilos">${opcao("guia", "livro", "Guia completo", "Guía completa", "Texto detalhado, tabelas, imagens dos seus materiais e simulado. Para estudar a matéria.", "Texto detallado, tablas, imágenes de tus materiales y simulacro. Para estudiar la materia.")}${opcao("ficha", "grafico", "Ficha visual", "Ficha visual", "Uma página para cada material (PDF ou caderno), em colunas coloridas, com quadro comparativo e pontos-chave. Para revisar rápido.", "Una página para cada material (PDF o cuaderno), en columnas de colores, con cuadro comparativo y puntos clave. Para repasar rápido.")}</div>
     <label>${TT("O que vai cair na prova ou o que você quer (opcional)", "Lo que entra en el examen o lo que quieres (opcional)")}<textarea id="rpGuia" rows="3" maxlength="12000" placeholder="${TT("Cole aqui o que vai cair na prova. O PDF segue só isso.", "Pega aquí lo que entra en el examen. El PDF sigue solo eso.")}">${esc(S.rpGuia[c.id] || "")}</textarea></label>
     <div class="row" ${ficha ? 'style="display:none"' : ""}><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="rpFig" style="width:auto" ${S.rpFig === false ? "" : "checked"}> ${TT("Incluir imagens", "Incluir imágenes")}</label><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="rpSim" style="width:auto" ${S.rpSim === false ? "" : "checked"}> ${TT("Incluir simulado", "Incluir simulacro")} (${questoesDoCaderno(c).length} ${TT("perguntas", "preguntas")})</label></div>
     <div id="rpOrig">${!ficha && S.rpFalta?.cid === c.id ? avisoOriginais(S.rpFalta.n) : ""}</div>
-    <div class="row" style="align-items:center"><button class="btn primary" data-act="rpGerar" ${S.rp ? "disabled" : ""}>${aqui ? `<span class="spin"></span> ${TT("Gerando…", "Generando…")}` : ficha ? TT("Gerar ficha visual", "Generar ficha visual") : TT("Gerar guia em PDF", "Generar guía en PDF")}</button><span class="muted" style="font-size:12.5px">${ACESSO.liberado ? TT("Até 3 por dia.", "Hasta 3 por día.") : TT("1 por dia no plano grátis.", "1 por día en el plan gratis.")}</span><span class="muted" id="rpStatus" style="font-size:13px">${aqui ? esc(S.rp.txt) : ""}</span></div>
+    <div class="row" style="align-items:center"><button class="btn primary" data-act="rpGerar" ${S.rp ? "disabled" : ""}>${aqui ? `<span class="spin"></span> ${TT("Gerando…", "Generando…")}` : ficha ? TT("Gerar ficha visual", "Generar ficha visual") : TT("Gerar guia em PDF", "Generar guía en PDF")}</button><span class="muted" style="font-size:12.5px">${ACESSO.liberado ? TT("Até 5 por dia de cada estilo.", "Hasta 5 por día de cada estilo.") : TT("1 por dia de cada estilo no plano grátis.", "1 por día de cada estilo en el plan gratis.")}</span><span class="muted" id="rpStatus" style="font-size:13px">${aqui ? esc(S.rp.txt) : ""}</span></div>
     ${(c.resumosPdf || []).map(r => `<div class="row" style="align-items:center;justify-content:space-between;border-top:1px solid var(--line,rgba(128,128,128,.25));padding-top:10px"><div class="grow"><b>${esc(r.titulo)}</b><div class="muted" style="font-size:12.5px">${fmtData(r.criado)} · ${r.ficha ? TT(`Ficha visual · ${r.fichas.length} ${r.fichas.length === 1 ? "página" : "páginas"}`, `Ficha visual · ${r.fichas.length} ${r.fichas.length === 1 ? "página" : "páginas"}`) : `${r.secoes.reduce((n, s) => n + (s.figs?.length || 0), 0)} ${TT("imagens", "imágenes")}`}</div></div><button class="btn small primary" data-act="rpBaixar" data-id="${r.id}">${iconeSVG("baixar")} ${TT("Baixar PDF", "Descargar PDF")}</button><button class="btn small danger" data-act="rpApagar" data-id="${r.id}">${TT("Excluir", "Eliminar")}</button></div>`).join("")}</div>`;
 }
 /* ---------- Conversão de arquivos (sem IA: tudo no próprio aparelho, nada é enviado) ---------- */

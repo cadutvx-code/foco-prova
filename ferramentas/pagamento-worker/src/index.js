@@ -43,7 +43,7 @@ export default {
       if (rota === "/grupo") return json(req, await grupo(env, corpo));
       if (rota === "/ia") return await iaComLimite(req, env, email, corpo);
       if (rota === "/lembrete") return json(req, await rotaLembrete(await banco(env), env.VAPID_JWK, email, corpo));
-      if (rota === "/pdf-cota") return json(req, await cotaPDF(env, email, corpo.acao));
+      if (rota === "/pdf-cota") return json(req, await cotaPDF(env, email, corpo.acao, corpo.estilo));
       if (rota === "/criar") return json(req, await criarPix(env, email));
       if (rota === "/status") return json(req, await conferir(env, corpo.id, email));
       if (rota === "/cartao") return json(req, await criarCheckout(env, email));
@@ -399,11 +399,13 @@ async function saudeIA(req, env) {
 }
 
 /* ---------- Limite do Resumo em PDF ----------
-   Conta os PEDIDOS à IA (inclusive tentativas) no site todo e por aluno. O dia é o da cota do Gemini (meia-noite da Califórnia).
+   Conta os PEDIDOS à IA (inclusive tentativas) no site todo e por aluno, separado por estilo (guia completo / ficha visual).
+   Grátis: 1 PDF por dia de cada estilo. Pro: 5 por dia de cada estilo. O dia é o da cota do Gemini (meia-noite da Califórnia).
    Guardado em pdfcota/{dia} e pdfcota/{dia}/alunos/{email} (só o servidor lê e grava). */
-const PDF_SITE = 80, PDF_GRATIS = 1, PDF_PRO = 3, PDF_TENTATIVAS = 5; // 80 pedidos = 40 a 80 PDFs, dos 500 pedidos diários
+const PDF_SITE = 150, PDF_GRATIS = 1, PDF_PRO = 5, PDF_TENTATIVAS = 5; // 150 pedidos do site por dia, dos 500 diários do Gemini (a ficha usa 1 pedido a cada 4 materiais)
 const ADMIN_EMAIL = "cadutvx@gmail.com";
-async function cotaPDF(env, email, acao) {
+async function cotaPDF(env, email, acao, estilo) {
+  const sx = estilo === "ficha" ? "_ficha" : estilo === "guia" ? "_guia" : ""; // site antigo (sem estilo) continua no contador geral
   const tok = await tokenGoogle(env), H = { Authorization: "Bearer " + tok, "Content-Type": "application/json" };
   const dia = new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
   const docDia = `pdfcota/${dia}`, docAluno = `${docDia}/alunos/${email}`; // no commit o nome vai sem codificar
@@ -421,16 +423,16 @@ async function cotaPDF(env, email, acao) {
     return (await r.json()).writeResults.map(w => Number(w.transformResults?.[0]?.integerValue || 0));
   };
   const n = v => Number(v?.integerValue || 0);
-  if (acao === "pronto") { await somar([[docAluno, "pdfs"]]); return { ok: true }; }
+  if (acao === "pronto") { await somar([[docAluno, "pdfs" + sx]]); return { ok: true }; }
   if (acao !== "pedir") return { ok: false, motivo: "erro" };
   let limite = PDF_GRATIS;
   if (email === ADMIN_EMAIL) limite = PDF_PRO;
   else { const l = await ler(`liberados/${email}`); if (Object.keys(l).length && (!l.expira || n(l.expira) > Date.now())) limite = PDF_PRO; }
   const [a, d] = await Promise.all([ler(docAluno), ler(docDia)]);
-  if (n(a.pdfs) >= limite) return { ok: false, motivo: "aluno" };
-  if (n(a.pedidos) >= limite * PDF_TENTATIVAS) return { ok: false, motivo: "tentativas" };
+  if (n(a["pdfs" + sx]) >= limite) return { ok: false, motivo: "aluno", limite };
+  if (n(a["pedidos" + sx]) >= limite * PDF_TENTATIVAS) return { ok: false, motivo: "tentativas" };
   if (n(d.pedidos) >= PDF_SITE) return { ok: false, motivo: "site" };
-  const [pa, pd] = await somar([[docAluno, "pedidos"], [docDia, "pedidos"]]);
+  const [pa, pd] = await somar([[docAluno, "pedidos" + sx], [docDia, "pedidos"]]);
   if (pa > limite * PDF_TENTATIVAS) return { ok: false, motivo: "tentativas" };
   if (pd > PDF_SITE) return { ok: false, motivo: "site" };
   return { ok: true, usados: pd, total: PDF_SITE };

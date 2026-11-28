@@ -1,0 +1,29 @@
+# Publica o Worker de pagamento/limites (hipocampo-pagamento) na Cloudflare. SÓ manual ("Run workflow"), com OK do usuário.
+# Precisa de 2 segredos no GitHub (Settings → Secrets and variables → Actions):
+#   CLOUDFLARE_API_TOKEN  = token da Cloudflare com o modelo "Edit Cloudflare Workers"
+#   CLOUDFLARE_ACCOUNT_ID = o "Account ID" da conta da Cloudflare
+# Os segredos do Worker (MP_TOKEN, SA_JSON, GROQ_KEY…) continuam guardados na Cloudflare: o deploy não mexe neles.
+name: Publicar o Worker (Cloudflare)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Testes do Worker
+        working-directory: ferramentas/pagamento-worker
+        run: |
+          node --check src/index.js
+          for t in testes/*.mjs; do node "$t"; done
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: ferramentas/pagamento-worker
+          command: deploy
