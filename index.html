@@ -729,6 +729,16 @@ table.cards td,table.cards th{border-bottom:1px solid var(--line);padding:8px;te
 .icons-pick button.on{border-color:var(--accent);background:var(--accent-soft)}
 .conv-grade{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .conv-op{aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:8px;border-radius:14px;border:1.5px solid var(--line);background:var(--panel2);color:var(--text);font:inherit;cursor:pointer;text-align:center}.conv-op:hover{border-color:var(--icone,currentColor)}.conv-op.conv-scan{border-color:var(--icone,currentColor);background:color-mix(in srgb,var(--icone,#2f6fdc) 10%,var(--panel2))}.conv-icones{display:flex;align-items:center;gap:2px}.conv-arq{width:34px;height:41px;flex:none}.conv-seta{color:var(--muted,#888);display:grid}.conv-seta svg{width:16px;height:16px}.conv-op small{font-size:12.5px;font-weight:700;line-height:1.2}@media (max-width:420px){.conv-grade{gap:6px}.conv-op{padding:4px;gap:6px}.conv-arq{width:30px;height:36px}.conv-op small{font-size:11.5px}}
+.conv-largo{grid-column:1/-1;aspect-ratio:auto;flex-direction:row;gap:14px;padding:12px;border-color:var(--icone,currentColor)}.conv-largo .conv-seta{font-weight:800;font-size:15px}.conv-largo-txt{display:flex;flex-direction:column;text-align:left;gap:2px}.conv-largo-txt b{font-size:15px}.conv-largo-txt small{font-weight:500!important;color:var(--muted,#777)}@media (max-width:420px){.conv-largo{flex-direction:column;gap:6px}.conv-largo-txt{text-align:center}}
+.mescla-arqs{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12.5px}.mescla-arqs span{display:flex;align-items:center;gap:6px}.mescla-arqs i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.mescla-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px;max-height:min(52vh,520px);overflow-y:auto;padding:4px;touch-action:pan-y}
+.mescla-pag{border:2px solid var(--line);border-top:5px solid var(--cor);border-radius:12px;background:var(--panel2);padding:6px;display:flex;flex-direction:column;gap:5px;user-select:none;transition:transform .12s}
+.mescla-img{height:128px;display:grid;place-items:center;cursor:grab;touch-action:none;overflow:hidden}.mescla-img img{max-width:100%;max-height:120px;box-shadow:0 1px 4px rgba(0,0,0,.25);background:#fff;transition:transform .2s}
+.mescla-num{display:flex;align-items:baseline;gap:6px;min-width:0}.mescla-num b{font-size:14px}.mescla-num small{font-size:11px;color:var(--muted,#777);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mescla-acoes{display:flex;justify-content:space-between}.mescla-acoes button{width:24px;height:24px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--text);display:grid;place-items:center;padding:0;cursor:pointer;font:inherit;font-weight:800}.mescla-acoes button:disabled{opacity:.3;cursor:default}.mescla-acoes svg{width:14px;height:14px}
+@media (max-width:420px){.mescla-grade{grid-template-columns:repeat(3,1fr);gap:6px}.mescla-pag{padding:4px}.mescla-img{height:96px}.mescla-img img{max-height:90px}.mescla-acoes button{width:21px;height:21px}}
+.mescla-alvo{border-color:var(--icone,#2f6fdc);transform:scale(1.05)}.mescla-saindo{opacity:.35}.mescla-fant{position:fixed;z-index:9999;pointer-events:none;opacity:.9;box-shadow:0 10px 28px rgba(0,0,0,.35);transform:rotate(-3deg)}
+.scan-prev{display:flex;gap:8px;overflow-x:auto;padding:2px}.scan-prev img{height:180px;width:auto;border-radius:8px;border:1px solid var(--line);background:#fff;flex:none}
 .pdf-estilos{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media (max-width:560px){.pdf-estilos{grid-template-columns:1fr}}
 .pdf-estilo{display:flex;gap:10px;align-items:flex-start;text-align:left;padding:11px 12px;border-radius:14px;border:1.5px solid var(--line);background:var(--panel2);color:var(--text);font:inherit;cursor:pointer}
 .pdf-estilo .icx{width:22px;height:22px;flex:none;color:var(--accent);margin-top:1px}.pdf-estilo small{display:block;color:var(--muted);font-size:12.5px;line-height:1.35;margin-top:2px}
@@ -6183,7 +6193,12 @@ document.addEventListener("click", async e => {
     case "pdfEstilo": lsSet("fp-pdf-estilo", id); render(); break;
     case "convAbrir": if (S.railMais) { S.railMais = false; render(); } abrirConversor(); break;
     case "convOp": converterArquivo(id); break;
-    case "convFechar": $("#dlgConv")?.close(); S.scan = null; break;
+    case "convFechar": $("#dlgConv")?.close(); S.scan = null; S.mescla = null; break;
+    case "mesclaMais": mesclaAdicionar(); break;
+    case "mesclaBaixar": mesclaBaixar(); break;
+    case "mesclaGirar": if (S.mescla?.pags[+id]) { S.mescla.pags[+id].rot = (S.mescla.pags[+id].rot + 90) % 360; mesclaMostrar(); } break;
+    case "mesclaTirar": if (S.mescla?.pags[+id]) { S.mescla.pags.splice(+id, 1); mesclaMostrar(); } break;
+    case "mesclaMover": if (S.mescla) { const [i, dir] = String(id).split(":").map(Number), P = S.mescla.pags, j = i + dir; if (P[i] && P[j]) { [P[i], P[j]] = [P[j], P[i]]; mesclaMostrar(); } } break;
     case "scanModo": if (S.scan) { S.scan.modo = id; scanMostrar(); } break;
     case "scanPDF": scanBaixar("pdf"); break;
     case "scanJPG": scanBaixar("jpg"); break;
@@ -6474,7 +6489,7 @@ $("#cfgProvider").addEventListener("change", mostrarProvedor);
 $("#provaAntigaIn").addEventListener("change", e => { const fs = [...e.target.files]; e.target.value = ""; lerProvasAntigas(fs); });
 $("#novoArquivo").addEventListener("change", e => { S.novo.arquivos.push(...e.target.files); e.target.value = ""; desenharNovo(); });
 // Atualização automática: abas abertas por muito tempo (comum no celular) pegam a versão nova do site
-const VERSAO_APP = "2026-11-28-1947";
+const VERSAO_APP = "2026-11-28-1955";
 let ultimaChecagem = Date.now();
 async function checarVersao() {
   if (Date.now() - ultimaChecagem < 60000 || !/^https?:/.test(location.protocol)) return;
@@ -8346,7 +8361,7 @@ function cartaoEntrada() {
    Todo emoji que aparece na tela vira um ícone de linha (mesmo traço dos ícones do menu).
    Emoji sem ícone equivalente (carinhas, trevo…) é tirado. Assim o app inteiro fica com cara profissional. */
 const ICX = {
-  converter: "M4 8h14l-4-4M20 16H6l4 4", seta: "M4 12h15M13 6l6 6-6 6", setaBaixo: "M12 4v15M6 13l6 6 6-6", scanner: "M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M3 12h18",
+  converter: "M4 8h14l-4-4M20 16H6l4 4", girar: "M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7", seta: "M4 12h15M13 6l6 6-6 6", setaBaixo: "M12 4v15M6 13l6 6 6-6", scanner: "M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M3 12h18",
   coroa: "M3 8l4 4 5-7 5 7 4-4-2 11H5Z", play: "M7 5v14l12-7Z", pausa: "M8 5v14M16 5v14", parar: "M6 6h12v12H6Z",
   cerebro: "M9.5 4A3 3 0 0 0 6.6 6.3 3 3 0 0 0 4.5 11a3 3 0 0 0 1 5 3 3 0 0 0 4 3.2V4.6M14.5 4a3 3 0 0 1 2.9 2.3 3 3 0 0 1 2.1 4.7 3 3 0 0 1-1 5 3 3 0 0 1-4 3.2V4.6M9.5 4a2.5 2.5 0 0 1 5 0",
   brilho: "M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8ZM19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8Z",
@@ -10230,10 +10245,11 @@ const CONV_OPCOES = [
 ];
 function abrirConversor() {
   let d = $("#dlgConv");
-  if (!d) { d = document.body.appendChild(Object.assign(document.createElement("dialog"), { id: "dlgConv" })); d.style.width = "min(460px,calc(100vw - 24px))"; }
+  if (!d) d = document.body.appendChild(Object.assign(document.createElement("dialog"), { id: "dlgConv" }));
+  d.style.width = "min(460px,calc(100vw - 24px))"; S.mescla = null;
   d.innerHTML = `<div class="stack"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${TT("Conversão de arquivos", "Conversión de archivos")}</h2><button class="icon-btn" data-act="convFechar" title="${TT("Fechar", "Cerrar")}">${iconeSVG("x")}</button></div>
     <div class="muted" style="font-size:13px">${TT("Escolha a conversão e depois o arquivo (pode escolher vários de uma vez). Tudo acontece no seu aparelho: o arquivo não é enviado para nenhum site e não gasta IA.", "Elige la conversión y luego el archivo (puedes elegir varios a la vez). Todo ocurre en tu dispositivo: el archivo no se envía a ningún sitio y no gasta IA.")}</div>
-    <div class="conv-grade">${CONV_OPCOES.map(([id, de, para]) => `<button class="conv-op ${id === "scan" ? "conv-scan" : ""}" data-act="convOp" data-id="${id}"><span class="conv-icones">${convIconeArq(de)}<span class="conv-seta">${iconeSVG("seta")}</span>${convIconeArq(para)}</span><small>${de === "#" ? TT("Escanear página", "Escanear página") : `${de} ${TT("para", "a")} ${para}`}</small></button>`).join("")}</div>
+    <div class="conv-grade"><button class="conv-op conv-largo" data-act="convOp" data-id="juntar"><span class="conv-icones">${convIconeArq("PDF")}<span class="conv-seta">+</span>${convIconeArq("PDF")}<span class="conv-seta">+</span>${convIconeArq("PDF")}<span class="conv-seta">${iconeSVG("seta")}</span>${convIconeArq("PDF")}</span><span class="conv-largo-txt"><b>${TT("Juntar PDFs", "Unir PDFs")}</b><small>${TT("Escolha a ordem das páginas, gire ou tire as que não quiser", "Elige el orden de las páginas, gira o quita las que no quieras")}</small></span></button>${CONV_OPCOES.map(([id, de, para]) => `<button class="conv-op ${id === "scan" ? "conv-scan" : ""}" data-act="convOp" data-id="${id}"><span class="conv-icones">${convIconeArq(de)}<span class="conv-seta">${iconeSVG("seta")}</span>${convIconeArq(para)}</span><small>${de === "#" ? TT("Escanear página", "Escanear página") : `${de} ${TT("para", "a")} ${para}`}</small></button>`).join("")}</div>
     <div id="convStatus" class="muted" style="font-size:13px;min-height:18px"></div></div>`;
   if (!d.open) d.showModal();
 }
@@ -10284,6 +10300,7 @@ async function convImagensParaPDF(arqs) {
   return convPDFDeImagens(urls);
 }
 async function converterArquivo(op) {
+  if (op === "juntar") { if (S.convOcupado) return; S.mescla = null; return mesclaAdicionar(); }
   const o = CONV_OPCOES.find(x => x[0] === op); if (!o || S.convOcupado) return; if (op === "scan") return escanear();
   const accept = o[3], [de, para] = op.split("-"), varios = de !== "pdf";
   const arqs = await convEscolher(accept, varios); if (!arqs.length) return;
@@ -10412,6 +10429,102 @@ async function scanBaixar(tipo) {
       else { const z = new JSZip(); bs.forEach((b, i) => z.file(`${TT("pagina", "pagina")}-${i + 1}.jpg`, b)); convBaixar(await z.generateAsync({ type: "blob" }), TT("escaneado", "escaneado") + ".zip"); } }
     convStatus(TT("Pronto! O arquivo foi baixado.", "¡Listo! El archivo se descargó."));
   } catch (e) { console.warn("escanear:", e); convStatus(""); toast(TT("Não consegui montar o arquivo: ", "No pude armar el archivo: ") + erroMsg(e), true); }
+  finally { S.convOcupado = false; }
+}
+
+/* ---------- Juntar PDFs: escolhe arquivos, vê todas as páginas, arrasta para mudar a ordem, gira, tira e baixa um PDF só ---------- */
+const MESCLA_CORES = ["#e5322d", "#2f80ed", "#27ae60", "#8e5be8", "#f2994a", "#0fa3b1", "#d6336c", "#6b7280"];
+async function mesclaAdicionar() {
+  const arqs = await convEscolher("application/pdf,image/png,image/jpeg,image/webp", true); if (!arqs.length) return;
+  const M = S.mescla ||= { arqs: [], pags: [] }; S.convOcupado = true;
+  try {
+    for (const f of arqs) {
+      const a = M.arqs.length, cor = MESCLA_CORES[a % MESCLA_CORES.length];
+      if (f.type === "application/pdf" || /\.pdf$/i.test(f.name)) {
+        const bytes = await f.arrayBuffer(), pdf = await abrirPDF(new Uint8Array(bytes.slice(0)));
+        M.arqs.push({ nome: f.name, cor, tipo: "pdf", bytes, n: pdf.numPages });
+        for (let p = 1; p <= pdf.numPages; p++) {
+          convStatus(`<span class="spin"></span> ${esc(f.name)}: ${TT("página", "página")} ${p} / ${pdf.numPages}…`);
+          const pg = await pdf.getPage(p), vp0 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: 220 / Math.max(vp0.width, vp0.height) });
+          const cv = Object.assign(document.createElement("canvas"), { width: Math.round(vp.width), height: Math.round(vp.height) }), g = cv.getContext("2d");
+          g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height); await pg.render({ canvasContext: g, viewport: vp }).promise;
+          M.pags.push({ a, p: p - 1, rot: 0, mini: cv.toDataURL("image/jpeg", 0.7), id: Math.random().toString(36).slice(2) }); pg.cleanup();
+        }
+        pdf.destroy();
+      } else {
+        const cv = await convImagemCanvas(f, true), b = await convBlob(cv, "image/jpeg");
+        const k = 220 / Math.max(cv.width, cv.height), m = Object.assign(document.createElement("canvas"), { width: Math.round(cv.width * k), height: Math.round(cv.height * k) });
+        m.getContext("2d").drawImage(cv, 0, 0, m.width, m.height);
+        M.arqs.push({ nome: f.name, cor, tipo: "img", bytes: await b.arrayBuffer(), n: 1, w: cv.width, h: cv.height });
+        M.pags.push({ a, p: 0, rot: 0, mini: m.toDataURL("image/jpeg", 0.7), id: Math.random().toString(36).slice(2) });
+      }
+    }
+    convStatus(""); mesclaMostrar();
+  } catch (e) { console.warn("juntar:", e); convStatus(""); toast(TT("Não consegui abrir: ", "No pude abrir: ") + erroMsg(e), true); }
+  finally { S.convOcupado = false; }
+}
+function mesclaMostrar() {
+  const M = S.mescla, d = $("#dlgConv"); if (!M || !d) return;
+  d.style.width = "min(760px,calc(100vw - 24px))";
+  d.querySelector(".stack").innerHTML = `<div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${TT("Juntar PDFs", "Unir PDFs")}</h2><button class="icon-btn" data-act="convFechar" title="${TT("Fechar", "Cerrar")}">${iconeSVG("x")}</button></div>
+    <div class="muted" style="font-size:13px">${TT("Arraste as páginas para mudar a ordem (ou use as setas). Gire ou tire as que não quiser. A cor mostra de qual arquivo é cada página.", "Arrastra las páginas para cambiar el orden (o usa las flechas). Gira o quita las que no quieras. El color muestra de qué archivo es cada página.")}</div>
+    <div class="mescla-arqs">${M.arqs.map(a => `<span><i style="background:${a.cor}"></i>${esc(a.nome)}</span>`).join("")}</div>
+    <div class="mescla-grade" id="mesclaGrade">${M.pags.map((g, i) => { const a = M.arqs[g.a]; return `<div class="mescla-pag" data-i="${i}" style="--cor:${a.cor}">
+      <div class="mescla-img"><img src="${g.mini}" alt="" draggable="false" style="transform:rotate(${g.rot}deg)"></div>
+      <div class="mescla-num"><b>${i + 1}</b><small>${esc(a.nome.replace(/\.[^.]+$/, "").slice(0, 14))}${a.n > 1 ? " · p." + (g.p + 1) : ""}</small></div>
+      <div class="mescla-acoes"><button data-act="mesclaMover" data-id="${i}:-1" title="${TT("Para trás", "Atrás")}" ${i ? "" : "disabled"}>‹</button><button data-act="mesclaGirar" data-id="${i}" title="${TT("Girar", "Girar")}">${iconeSVG("girar")}</button><button data-act="mesclaTirar" data-id="${i}" title="${TT("Tirar página", "Quitar página")}">${iconeSVG("x")}</button><button data-act="mesclaMover" data-id="${i}:1" title="${TT("Para frente", "Adelante")}" ${i < M.pags.length - 1 ? "" : "disabled"}>›</button></div></div>`; }).join("")}</div>
+    <div class="row"><button class="btn primary" data-act="mesclaBaixar" ${M.pags.length ? "" : "disabled"}>${iconeSVG("baixar")} ${TT("Baixar PDF", "Descargar PDF")} (${M.pags.length} ${M.pags.length === 1 ? TT("página", "página") : TT("páginas", "páginas")})</button><button class="btn" data-act="mesclaMais">+ ${TT("Adicionar arquivos", "Agregar archivos")}</button><button class="btn" data-act="convAbrir">${TT("Voltar", "Volver")}</button></div>
+    <div id="convStatus" class="muted" style="font-size:13px;min-height:18px"></div>`;
+  mesclaArrastar($("#mesclaGrade"));
+}
+// arrastar com dedo ou mouse (pointer events: funciona no celular também)
+function mesclaArrastar(grade) {
+  if (!grade) return;
+  grade.onpointerdown = e => {
+    const el = e.target.closest(".mescla-img")?.parentElement; if (!el || e.button > 0) return;
+    const de = +el.dataset.i, x0 = e.clientX, y0 = e.clientY; let fant = null, alvo = de;
+    const mover = ev => {
+      if (!fant && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 8) return;
+      ev.preventDefault();
+      if (!fant) { fant = el.cloneNode(true); fant.className = "mescla-pag mescla-fant"; fant.style.width = el.offsetWidth + "px"; document.body.appendChild(fant); el.classList.add("mescla-saindo"); }
+      fant.style.left = ev.clientX - el.offsetWidth / 2 + "px"; fant.style.top = ev.clientY - 40 + "px";
+      const r = grade.getBoundingClientRect(); // perto da borda de cima/baixo: a lista rola sozinha
+      if (ev.clientY < r.top + 50) grade.scrollTop -= 14; else if (ev.clientY > r.bottom - 50) grade.scrollTop += 14;
+      const sob = document.elementFromPoint(ev.clientX, ev.clientY)?.closest(".mescla-pag:not(.mescla-fant)");
+      grade.querySelectorAll(".mescla-alvo").forEach(x => x.classList.remove("mescla-alvo"));
+      if (sob && grade.contains(sob)) { alvo = +sob.dataset.i; if (alvo !== de) sob.classList.add("mescla-alvo"); }
+    };
+    const soltar = () => {
+      removeEventListener("pointermove", mover); removeEventListener("pointerup", soltar); removeEventListener("pointercancel", soltar);
+      if (!fant) return; fant.remove();
+      if (alvo !== de) { const [g] = S.mescla.pags.splice(de, 1); S.mescla.pags.splice(alvo, 0, g); }
+      mesclaMostrar();
+    };
+    addEventListener("pointermove", mover, { passive: false }); addEventListener("pointerup", soltar); addEventListener("pointercancel", soltar);
+  };
+}
+async function mesclaBaixar() {
+  const M = S.mescla; if (!M?.pags.length || S.convOcupado) return; S.convOcupado = true;
+  try {
+    convStatus(`<span class="spin"></span> ${TT("Juntando as páginas…", "Uniendo las páginas…")}`);
+    if (!window.PDFLib) await carregarScript("https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js");
+    const { PDFDocument, degrees } = PDFLib, out = await PDFDocument.create(), abertos = new Map();
+    for (const g of M.pags) {
+      const a = M.arqs[g.a];
+      if (a.tipo === "pdf") {
+        if (!abertos.has(g.a)) abertos.set(g.a, await PDFDocument.load(a.bytes, { ignoreEncryption: true }));
+        const [pg] = await out.copyPages(abertos.get(g.a), [g.p]);
+        if (g.rot) pg.setRotation(degrees((pg.getRotation().angle + g.rot) % 360));
+        out.addPage(pg);
+      } else {
+        const img = await out.embedJpg(a.bytes), A4 = [595.28, 841.89], k = Math.min((A4[0] - 40) / a.w, (A4[1] - 40) / a.h);
+        const pg = out.addPage(A4), w = a.w * k, h = a.h * k; pg.drawImage(img, { x: (A4[0] - w) / 2, y: (A4[1] - h) / 2, width: w, height: h });
+        if (g.rot) pg.setRotation(degrees(g.rot));
+      }
+    }
+    convBaixar(new Blob([await out.save()], { type: "application/pdf" }), TT("pdf-juntado", "pdf-unido") + ".pdf");
+    convStatus(TT("Pronto! O arquivo foi baixado.", "¡Listo! El archivo se descargó."));
+  } catch (e) { console.warn("juntar:", e); convStatus(""); toast(TT("Não consegui juntar: ", "No pude unir: ") + erroMsg(e), true); }
   finally { S.convOcupado = false; }
 }
 
