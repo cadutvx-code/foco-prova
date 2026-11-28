@@ -727,8 +727,8 @@ table.cards td,table.cards th{border-bottom:1px solid var(--line);padding:8px;te
 .icons-pick{display:flex;flex-wrap:wrap;gap:6px}
 .icons-pick button{width:38px;height:38px;border-radius:10px;border:1.5px solid var(--line);background:var(--panel);font-size:19px;cursor:pointer}
 .icons-pick button.on{border-color:var(--accent);background:var(--accent-soft)}
-.conv-grade{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}@media (max-width:420px){.conv-grade{grid-template-columns:repeat(2,1fr)}}
-.conv-op{aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px;border-radius:14px;border:1.5px solid var(--line);background:var(--panel2);color:var(--text);font:inherit;cursor:pointer;text-align:center}.conv-op.conv-scan{border-color:var(--icone,currentColor);background:color-mix(in srgb,var(--icone,#2f6fdc) 10%,var(--panel2))}.conv-op:hover{border-color:var(--icone,currentColor)}.conv-op b{font-size:14px;line-height:1.15}.conv-op span{color:var(--icone,currentColor);display:grid}.scan-prev{display:flex;gap:8px;overflow-x:auto;padding:2px}.scan-prev img{height:180px;width:auto;border-radius:8px;border:1px solid var(--line);background:#fff;flex:none}
+.conv-grade{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.conv-op{aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:8px;border-radius:14px;border:1.5px solid var(--line);background:var(--panel2);color:var(--text);font:inherit;cursor:pointer;text-align:center}.conv-op:hover{border-color:var(--icone,currentColor)}.conv-op.conv-scan{border-color:var(--icone,currentColor);background:color-mix(in srgb,var(--icone,#2f6fdc) 10%,var(--panel2))}.conv-icones{display:flex;align-items:center;gap:2px}.conv-arq{width:34px;height:41px;flex:none}.conv-seta{color:var(--muted,#888);display:grid}.conv-seta svg{width:16px;height:16px}.conv-op small{font-size:12.5px;font-weight:700;line-height:1.2}@media (max-width:420px){.conv-grade{gap:6px}.conv-op{padding:4px;gap:6px}.conv-arq{width:30px;height:36px}.conv-op small{font-size:11.5px}}
 .pdf-estilos{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media (max-width:560px){.pdf-estilos{grid-template-columns:1fr}}
 .pdf-estilo{display:flex;gap:10px;align-items:flex-start;text-align:left;padding:11px 12px;border-radius:14px;border:1.5px solid var(--line);background:var(--panel2);color:var(--text);font:inherit;cursor:pointer}
 .pdf-estilo .icx{width:22px;height:22px;flex:none;color:var(--accent);margin-top:1px}.pdf-estilo small{display:block;color:var(--muted);font-size:12.5px;line-height:1.35;margin-top:2px}
@@ -6473,7 +6473,7 @@ $("#cfgProvider").addEventListener("change", mostrarProvedor);
 $("#provaAntigaIn").addEventListener("change", e => { const fs = [...e.target.files]; e.target.value = ""; lerProvasAntigas(fs); });
 $("#novoArquivo").addEventListener("change", e => { S.novo.arquivos.push(...e.target.files); e.target.value = ""; desenharNovo(); });
 // Atualização automática: abas abertas por muito tempo (comum no celular) pegam a versão nova do site
-const VERSAO_APP = "2026-11-28-1938";
+const VERSAO_APP = "2026-11-28-1940";
 let ultimaChecagem = Date.now();
 async function checarVersao() {
   if (Date.now() - ultimaChecagem < 60000 || !/^https?:/.test(location.protocol)) return;
@@ -8345,7 +8345,7 @@ function cartaoEntrada() {
    Todo emoji que aparece na tela vira um ícone de linha (mesmo traço dos ícones do menu).
    Emoji sem ícone equivalente (carinhas, trevo…) é tirado. Assim o app inteiro fica com cara profissional. */
 const ICX = {
-  converter: "M4 8h14l-4-4M20 16H6l4 4", setaBaixo: "M12 4v15M6 13l6 6 6-6", scanner: "M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M3 12h18",
+  converter: "M4 8h14l-4-4M20 16H6l4 4", seta: "M4 12h15M13 6l6 6-6 6", setaBaixo: "M12 4v15M6 13l6 6 6-6", scanner: "M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M3 12h18",
   coroa: "M3 8l4 4 5-7 5 7 4-4-2 11H5Z", play: "M7 5v14l12-7Z", pausa: "M8 5v14M16 5v14", parar: "M6 6h12v12H6Z",
   cerebro: "M9.5 4A3 3 0 0 0 6.6 6.3 3 3 0 0 0 4.5 11a3 3 0 0 0 1 5 3 3 0 0 0 4 3.2V4.6M14.5 4a3 3 0 0 1 2.9 2.3 3 3 0 0 1 2.1 4.7 3 3 0 0 1-1 5 3 3 0 0 1-4 3.2V4.6M9.5 4a2.5 2.5 0 0 1 5 0",
   brilho: "M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8ZM19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8Z",
@@ -10232,9 +10232,16 @@ function abrirConversor() {
   if (!d) { d = document.body.appendChild(Object.assign(document.createElement("dialog"), { id: "dlgConv" })); d.style.width = "min(460px,calc(100vw - 24px))"; }
   d.innerHTML = `<div class="stack"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${TT("Conversão de arquivos", "Conversión de archivos")}</h2><button class="icon-btn" data-act="convFechar" title="${TT("Fechar", "Cerrar")}">${iconeSVG("x")}</button></div>
     <div class="muted" style="font-size:13px">${TT("Escolha a conversão e depois o arquivo (pode escolher vários de uma vez). Tudo acontece no seu aparelho: o arquivo não é enviado para nenhum site e não gasta IA.", "Elige la conversión y luego el archivo (puedes elegir varios a la vez). Todo ocurre en tu dispositivo: el archivo no se envía a ningún sitio y no gasta IA.")}</div>
-    <div class="conv-grade">${CONV_OPCOES.map(([id, de, para]) => `<button class="conv-op ${id === "scan" ? "conv-scan" : ""}" data-act="convOp" data-id="${id}"><b>${de === "#" ? iconeSVG("scanner") + " " + TT("Escanear página", "Escanear página") : esc(de === "*" ? TT("Várias imagens", "Varias imágenes") : de)}</b><span>${iconeSVG("setaBaixo")}</span><b>${esc(para)}</b></button>`).join("")}</div>
+    <div class="conv-grade">${CONV_OPCOES.map(([id, de, para]) => `<button class="conv-op ${id === "scan" ? "conv-scan" : ""}" data-act="convOp" data-id="${id}"><span class="conv-icones">${convIconeArq(de)}<span class="conv-seta">${iconeSVG("seta")}</span>${convIconeArq(para)}</span><small>${de === "#" ? TT("Escanear página", "Escanear página") : `${de} ${TT("para", "a")} ${para}`}</small></button>`).join("")}</div>
     <div id="convStatus" class="muted" style="font-size:13px;min-height:18px"></div></div>`;
   if (!d.open) d.showModal();
+}
+// ícone de arquivo (folha com canto dobrado) com a cor e o nome do tipo; "#" = câmera (escanear)
+const CONV_CORES = { PDF: "#e5322d", PNG: "#2f80ed", JPG: "#27ae60", WEBP: "#8e5be8" };
+function convIconeArq(t) {
+  if (t === "#") return `<svg class="conv-arq" viewBox="0 0 40 48" aria-hidden="true"><rect x="2" y="10" width="36" height="28" rx="6" fill="#4b5563"/><path d="M13 10l3-5h8l3 5" fill="#4b5563"/><circle cx="20" cy="24" r="8.5" fill="#fff"/><circle cx="20" cy="24" r="5.5" fill="#4b5563"/><circle cx="31.5" cy="16" r="1.8" fill="#fff"/></svg>`;
+  const cor = CONV_CORES[t] || "#6b7280";
+  return `<svg class="conv-arq" viewBox="0 0 40 48" aria-hidden="true"><path d="M6 2h20l10 10v32a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z" fill="${cor}"/><path d="M26 2v8a2 2 0 0 0 2 2h8Z" fill="#fff" opacity=".45"/>${t === "PDF" ? "" : `<path d="M10 22l5-6 4 4 3-3 6 7Z" fill="#fff" opacity=".55"/>`}<text x="20" y="${t === "PDF" ? 30 : 38}" text-anchor="middle" font-family="system-ui,Arial,sans-serif" font-weight="800" font-size="${t.length > 3 ? 9 : 11}" fill="#fff">${t}</text></svg>`;
 }
 const convStatus = t => { const s = $("#convStatus"); if (s) s.innerHTML = t; };
 const convNome = (f, ext, n) => (f.name.replace(/\.[^.]+$/, "") || "arquivo").replace(/[\\/:*?"<>|]+/g, " ").slice(0, 80) + (n ? "-" + n : "") + "." + ext;
