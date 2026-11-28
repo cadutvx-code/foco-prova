@@ -1,12 +1,11 @@
-# Publica o site em hipocampo.web.app (Firebase Hosting) SÓ quando alguém cria uma etiqueta (tag) "publicar-AAAA-MM-DD-HHMM".
-# Salvar no GitHub NÃO publica. A etiqueta só é criada com o OK do usuário, e cada uma fica guardada como ponto de volta.
+# Publica o site em hipocampo.web.app (Firebase Hosting) SÓ quando alguém aperta "Run workflow" (manual), com o OK do usuário.
+# Salvar no GitHub NÃO publica. Cada publicação fica no histórico do Firebase (Hosting → histórico de versões) para voltar.
 # Precisa do segredo FIREBASE_CONTA_SERVICO no GitHub (Settings → Secrets and variables → Actions):
 # o conteúdo do arquivo .json da conta de serviço com o papel "Firebase Hosting Admin".
 name: Publicar no Firebase
 
 on:
-  push:
-    tags: ["publicar-*"]
+  workflow_dispatch:
 
 concurrency:
   group: publicar-firebase
