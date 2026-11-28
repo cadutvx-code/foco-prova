@@ -727,6 +727,8 @@ table.cards td,table.cards th{border-bottom:1px solid var(--line);padding:8px;te
 .icons-pick{display:flex;flex-wrap:wrap;gap:6px}
 .icons-pick button{width:38px;height:38px;border-radius:10px;border:1.5px solid var(--line);background:var(--panel);font-size:19px;cursor:pointer}
 .icons-pick button.on{border-color:var(--accent);background:var(--accent-soft)}
+.conv-grade{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}@media (max-width:420px){.conv-grade{grid-template-columns:repeat(2,1fr)}}
+.conv-op{aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px;border-radius:14px;border:1.5px solid var(--line);background:var(--panel2);color:var(--text);font:inherit;cursor:pointer;text-align:center}.conv-op.conv-scan{border-color:var(--icone,currentColor);background:color-mix(in srgb,var(--icone,#2f6fdc) 10%,var(--panel2))}.conv-op:hover{border-color:var(--icone,currentColor)}.conv-op b{font-size:14px;line-height:1.15}.conv-op span{color:var(--icone,currentColor);display:grid}.scan-prev{display:flex;gap:8px;overflow-x:auto;padding:2px}.scan-prev img{height:180px;width:auto;border-radius:8px;border:1px solid var(--line);background:#fff;flex:none}
 .pdf-estilos{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media (max-width:560px){.pdf-estilos{grid-template-columns:1fr}}
 .pdf-estilo{display:flex;gap:10px;align-items:flex-start;text-align:left;padding:11px 12px;border-radius:14px;border:1.5px solid var(--line);background:var(--panel2);color:var(--text);font:inherit;cursor:pointer}
 .pdf-estilo .icx{width:22px;height:22px;flex:none;color:var(--accent);margin-top:1px}.pdf-estilo small{display:block;color:var(--muted);font-size:12.5px;line-height:1.35;margin-top:2px}
@@ -6178,6 +6180,12 @@ document.addEventListener("click", async e => {
     case "mmIdeia": { const t = $("#mmDesc"); if (t) { t.value = id; S.mmDesc = id; } break; }
     case "rpGerar": gerarResumoPDF(); break;
     case "pdfEstilo": lsSet("fp-pdf-estilo", id); render(); break;
+    case "convAbrir": abrirConversor(); break;
+    case "convOp": converterArquivo(id); break;
+    case "convFechar": $("#dlgConv")?.close(); S.scan = null; break;
+    case "scanModo": if (S.scan) { S.scan.modo = id; scanMostrar(); } break;
+    case "scanPDF": scanBaixar("pdf"); break;
+    case "scanJPG": scanBaixar("jpg"); break;
     case "rpBaixar": baixarResumoPDF(id); break;
     case "rpJuntar": $("#origIn").click(); break;
     case "rpApagar": if (confirm(TT("Excluir este resumo em PDF?", "¿Eliminar este resumen en PDF?"))) { const r = c.resumosPdf.find(x => x.id === id); r?.secoes.forEach(s => (s.figs || []).forEach(f => apagarOriginal(f.id))); c.resumosPdf = c.resumosPdf.filter(x => x.id !== id); await salvar(c); render(); } break;
@@ -6465,7 +6473,7 @@ $("#cfgProvider").addEventListener("change", mostrarProvedor);
 $("#provaAntigaIn").addEventListener("change", e => { const fs = [...e.target.files]; e.target.value = ""; lerProvasAntigas(fs); });
 $("#novoArquivo").addEventListener("change", e => { S.novo.arquivos.push(...e.target.files); e.target.value = ""; desenharNovo(); });
 // Atualização automática: abas abertas por muito tempo (comum no celular) pegam a versão nova do site
-const VERSAO_APP = "2026-11-28-1806";
+const VERSAO_APP = "2026-11-28-1938";
 let ultimaChecagem = Date.now();
 async function checarVersao() {
   if (Date.now() - ultimaChecagem < 60000 || !/^https?:/.test(location.protocol)) return;
@@ -8337,6 +8345,7 @@ function cartaoEntrada() {
    Todo emoji que aparece na tela vira um ícone de linha (mesmo traço dos ícones do menu).
    Emoji sem ícone equivalente (carinhas, trevo…) é tirado. Assim o app inteiro fica com cara profissional. */
 const ICX = {
+  converter: "M4 8h14l-4-4M20 16H6l4 4", setaBaixo: "M12 4v15M6 13l6 6 6-6", scanner: "M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M3 12h18",
   coroa: "M3 8l4 4 5-7 5 7 4-4-2 11H5Z", play: "M7 5v14l12-7Z", pausa: "M8 5v14M16 5v14", parar: "M6 6h12v12H6Z",
   cerebro: "M9.5 4A3 3 0 0 0 6.6 6.3 3 3 0 0 0 4.5 11a3 3 0 0 0 1 5 3 3 0 0 0 4 3.2V4.6M14.5 4a3 3 0 0 1 2.9 2.3 3 3 0 0 1 2.1 4.7 3 3 0 0 1-1 5 3 3 0 0 1-4 3.2V4.6M9.5 4a2.5 2.5 0 0 1 5 0",
   brilho: "M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8ZM19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8Z",
@@ -10203,7 +10212,7 @@ function cartaoResumoPDF(c) {
   if (mats.length && S.rpVisto !== c.id) { S.rpVisto = c.id; conferirOriginais(c); }
   const ficha = estiloPDF() === "ficha";
   const opcao = (id, ic, pt, es, dpt, des) => `<button class="pdf-estilo ${estiloPDF() === id ? "on" : ""}" data-act="pdfEstilo" data-id="${id}">${iconeSVG(ic)}<span><b>${TT(pt, es)}</b><small>${TT(dpt, des)}</small></span></button>`;
-  return `<div class="card stack"><div><h2 style="margin:0">${TT("Gerar PDF", "Generar PDF")}</h2><div class="muted" style="font-size:13px">${TT("Escolha o estilo:", "Elige el estilo:")}</div></div>
+  return `<div class="card stack"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:10px"><div><h2 style="margin:0">${TT("Gerar PDF", "Generar PDF")}</h2><div class="muted" style="font-size:13px">${TT("Escolha o estilo:", "Elige el estilo:")}</div></div><button class="btn small" data-act="convAbrir">${iconeSVG("converter")} ${TT("Conversão de arquivos", "Conversión de archivos")}</button></div>
     <div class="pdf-estilos">${opcao("guia", "livro", "Guia completo", "Guía completa", "Texto detalhado, tabelas, imagens dos seus materiais e simulado. Para estudar a matéria.", "Texto detallado, tablas, imágenes de tus materiales y simulacro. Para estudiar la materia.")}${opcao("ficha", "grafico", "Ficha visual", "Ficha visual", "Uma página por tema, em colunas coloridas, com quadro comparativo e pontos-chave. Para revisar rápido.", "Una página por tema, en columnas de colores, con cuadro comparativo y puntos clave. Para repasar rápido.")}</div>
     <label>${TT("O que vai cair na prova ou o que você quer (opcional)", "Lo que entra en el examen o lo que quieres (opcional)")}<textarea id="rpGuia" rows="3" maxlength="12000" placeholder="${TT("Cole aqui o que vai cair na prova. O PDF segue só isso.", "Pega aquí lo que entra en el examen. El PDF sigue solo eso.")}">${esc(S.rpGuia[c.id] || "")}</textarea></label>
     <div class="row" ${ficha ? 'style="display:none"' : ""}><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="rpFig" style="width:auto" ${S.rpFig === false ? "" : "checked"}> ${TT("Incluir imagens", "Incluir imágenes")}</label><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="rpSim" style="width:auto" ${S.rpSim === false ? "" : "checked"}> ${TT("Incluir simulado", "Incluir simulacro")} (${questoesDoCaderno(c).length} ${TT("perguntas", "preguntas")})</label></div>
@@ -10211,6 +10220,193 @@ function cartaoResumoPDF(c) {
     <div class="row" style="align-items:center"><button class="btn primary" data-act="rpGerar" ${S.rp ? "disabled" : ""}>${aqui ? `<span class="spin"></span> ${TT("Gerando…", "Generando…")}` : ficha ? TT("Gerar ficha visual", "Generar ficha visual") : TT("Gerar guia em PDF", "Generar guía en PDF")}</button><span class="muted" style="font-size:12.5px">${ACESSO.liberado ? TT("Até 3 por dia.", "Hasta 3 por día.") : TT("1 por dia no plano grátis.", "1 por día en el plan gratis.")}</span><span class="muted" id="rpStatus" style="font-size:13px">${aqui ? esc(S.rp.txt) : ""}</span></div>
     ${(c.resumosPdf || []).map(r => `<div class="row" style="align-items:center;justify-content:space-between;border-top:1px solid var(--line,rgba(128,128,128,.25));padding-top:10px"><div class="grow"><b>${esc(r.titulo)}</b><div class="muted" style="font-size:12.5px">${fmtData(r.criado)} · ${r.ficha ? TT(`Ficha visual · ${r.fichas.length} ${r.fichas.length === 1 ? "página" : "páginas"}`, `Ficha visual · ${r.fichas.length} ${r.fichas.length === 1 ? "página" : "páginas"}`) : `${r.secoes.reduce((n, s) => n + (s.figs?.length || 0), 0)} ${TT("imagens", "imágenes")}`}</div></div><button class="btn small primary" data-act="rpBaixar" data-id="${r.id}">${iconeSVG("baixar")} ${TT("Baixar PDF", "Descargar PDF")}</button><button class="btn small danger" data-act="rpApagar" data-id="${r.id}">${TT("Excluir", "Eliminar")}</button></div>`).join("")}</div>`;
 }
+/* ---------- Conversão de arquivos (sem IA: tudo no próprio aparelho, nada é enviado) ---------- */
+const CONV_OPCOES = [
+  ["scan", "#", "PDF", "image/*"],
+  ["png-pdf", "PNG", "PDF", "image/png"], ["jpg-pdf", "JPG", "PDF", "image/jpeg"],
+  ["pdf-png", "PDF", "PNG", "application/pdf"], ["pdf-jpg", "PDF", "JPG", "application/pdf"],
+  ["png-jpg", "PNG", "JPG", "image/png"], ["jpg-png", "JPG", "PNG", "image/jpeg"], ["webp-png", "WEBP", "PNG", "image/webp"], ["webp-jpg", "WEBP", "JPG", "image/webp"]
+];
+function abrirConversor() {
+  let d = $("#dlgConv");
+  if (!d) { d = document.body.appendChild(Object.assign(document.createElement("dialog"), { id: "dlgConv" })); d.style.width = "min(460px,calc(100vw - 24px))"; }
+  d.innerHTML = `<div class="stack"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${TT("Conversão de arquivos", "Conversión de archivos")}</h2><button class="icon-btn" data-act="convFechar" title="${TT("Fechar", "Cerrar")}">${iconeSVG("x")}</button></div>
+    <div class="muted" style="font-size:13px">${TT("Escolha a conversão e depois o arquivo (pode escolher vários de uma vez). Tudo acontece no seu aparelho: o arquivo não é enviado para nenhum site e não gasta IA.", "Elige la conversión y luego el archivo (puedes elegir varios a la vez). Todo ocurre en tu dispositivo: el archivo no se envía a ningún sitio y no gasta IA.")}</div>
+    <div class="conv-grade">${CONV_OPCOES.map(([id, de, para]) => `<button class="conv-op ${id === "scan" ? "conv-scan" : ""}" data-act="convOp" data-id="${id}"><b>${de === "#" ? iconeSVG("scanner") + " " + TT("Escanear página", "Escanear página") : esc(de === "*" ? TT("Várias imagens", "Varias imágenes") : de)}</b><span>${iconeSVG("setaBaixo")}</span><b>${esc(para)}</b></button>`).join("")}</div>
+    <div id="convStatus" class="muted" style="font-size:13px;min-height:18px"></div></div>`;
+  if (!d.open) d.showModal();
+}
+const convStatus = t => { const s = $("#convStatus"); if (s) s.innerHTML = t; };
+const convNome = (f, ext, n) => (f.name.replace(/\.[^.]+$/, "") || "arquivo").replace(/[\\/:*?"<>|]+/g, " ").slice(0, 80) + (n ? "-" + n : "") + "." + ext;
+function convBaixar(blob, nome) {
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: nome });
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+function convEscolher(accept, varios) {
+  return new Promise(ok => {
+    const i = Object.assign(document.createElement("input"), { type: "file", accept, multiple: varios });
+    i.onchange = () => ok([...i.files]); i.click();
+  });
+}
+// imagem → canvas (fundo branco quando vai virar JPG, para a transparência não ficar preta). Limite de tamanho para não faltar memória no celular.
+async function convImagemCanvas(f, fundoBranco) {
+  const url = URL.createObjectURL(f);
+  try {
+    const img = await new Promise((ok, erro) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => erro(new Error(TT("não consegui abrir a imagem ", "no pude abrir la imagen ") + f.name)); im.src = url; });
+    const k = Math.min(1, 4000 / Math.max(img.naturalWidth, img.naturalHeight));
+    const cv = Object.assign(document.createElement("canvas"), { width: Math.round(img.naturalWidth * k), height: Math.round(img.naturalHeight * k) }), g = cv.getContext("2d");
+    if (fundoBranco) { g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height); }
+    g.drawImage(img, 0, 0, cv.width, cv.height); return cv;
+  } finally { URL.revokeObjectURL(url); }
+}
+const convBlob = (cv, tipo) => new Promise((ok, erro) => cv.toBlob(b => b ? ok(b) : erro(new Error(TT("o aparelho não conseguiu gerar a imagem", "el dispositivo no pudo generar la imagen"))), tipo, 0.92));
+async function convPDFDeImagens(urls) {
+  const base = "https://cdn.jsdelivr.net/npm/pdfmake@0.2.12/build/";
+  if (!window.pdfMake) await carregarScript(base + "pdfmake.min.js");
+  if (!window.pdfMake?.vfs) await carregarScript(base + "vfs_fonts.js");
+  const content = urls.map((u, n) => ({ image: u, fit: [555, 802], alignment: "center", ...(n < urls.length - 1 ? { pageBreak: "after" } : {}) }));
+  return new Promise((ok, erro) => { try { pdfMake.createPdf({ pageSize: "A4", pageMargins: [20, 20, 20, 20], content }).getBlob(ok); } catch (e) { erro(e); } });
+}
+async function convImagensParaPDF(arqs) {
+  const urls = [];
+  for (const [n, f] of arqs.entries()) {
+    convStatus(`<span class="spin"></span> ${TT("Imagem", "Imagen")} ${n + 1} / ${arqs.length}…`);
+    urls.push((await convImagemCanvas(f, true)).toDataURL("image/jpeg", 0.92));
+  }
+  return convPDFDeImagens(urls);
+}
+async function converterArquivo(op) {
+  const o = CONV_OPCOES.find(x => x[0] === op); if (!o || S.convOcupado) return; if (op === "scan") return escanear();
+  const accept = o[3], [de, para] = op.split("-"), varios = de !== "pdf";
+  const arqs = await convEscolher(accept, varios); if (!arqs.length) return;
+  S.convOcupado = true;
+  try {
+    if (para === "pdf") {
+      const nome = arqs.length > 1 ? TT("imagens", "imagenes") + ".pdf" : convNome(arqs[0], "pdf");
+      convBaixar(await convImagensParaPDF(arqs), nome);
+    } else {
+      const tipo = para === "png" ? "image/png" : "image/jpeg", saidas = [];
+      for (const f of arqs) {
+        if (de === "pdf") {
+          const pdf = await abrirPDF(new Uint8Array(await f.arrayBuffer()));
+          for (let p = 1; p <= pdf.numPages; p++) {
+            convStatus(`<span class="spin"></span> ${TT("Página", "Página")} ${p} / ${pdf.numPages}…`);
+            const pg = await pdf.getPage(p), vp0 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: Math.min(2, 3000 / Math.max(vp0.width, vp0.height)) });
+            const cv = Object.assign(document.createElement("canvas"), { width: Math.round(vp.width), height: Math.round(vp.height) }), g = cv.getContext("2d");
+            g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height);
+            await pg.render({ canvasContext: g, viewport: vp }).promise;
+            saidas.push([convNome(f, para, pdf.numPages > 1 ? p : 0), await convBlob(cv, tipo)]); pg.cleanup();
+          }
+          pdf.destroy();
+        } else {
+          convStatus(`<span class="spin"></span> ${esc(f.name)}…`);
+          saidas.push([convNome(f, para), await convBlob(await convImagemCanvas(f, para === "jpg"), tipo)]);
+        }
+      }
+      if (saidas.length === 1) convBaixar(saidas[0][1], saidas[0][0]);
+      else { const z = new JSZip(); for (const [n, b] of saidas) z.file(n, b); convBaixar(await z.generateAsync({ type: "blob" }), (arqs.length === 1 ? convNome(arqs[0], "zip") : TT("convertidos", "convertidos") + ".zip")); }
+    }
+    convStatus(TT("Pronto! O arquivo foi baixado.", "¡Listo! El archivo se descargó."));
+  } catch (e) { console.warn("conversão:", e); convStatus(""); toast(TT("Não consegui converter: ", "No pude convertir: ") + erroMsg(e), true); }
+  finally { S.convOcupado = false; }
+}
+
+/* ---------- Escanear (foto de página de caderno/livro → só a página, reta e com fundo branco). Sem IA. ---------- */
+// acha a folha: a parte clara maior da foto (limiar de Otsu) e os 4 cantos dela
+function scanCantos(cv) {
+  const k = Math.min(1, 600 / Math.max(cv.width, cv.height)), w = Math.max(1, Math.round(cv.width * k)), h = Math.max(1, Math.round(cv.height * k));
+  const p = Object.assign(document.createElement("canvas"), { width: w, height: h }), g = p.getContext("2d"); g.drawImage(cv, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data, cinza = new Uint8Array(w * h), hist = new Array(256).fill(0);
+  for (let i = 0; i < w * h; i++) { const v = (d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11) | 0; cinza[i] = v; hist[v]++; }
+  let soma = 0, sB = 0, wB = 0, melhor = 0, lim = 128; for (let i = 0; i < 256; i++) soma += i * hist[i];
+  for (let i = 0; i < 256; i++) { wB += hist[i]; if (!wB) continue; const wF = w * h - wB; if (!wF) break; sB += i * hist[i]; const mB = sB / wB, mF = (soma - sB) / wF, v = wB * wF * (mB - mF) ** 2; if (v > melhor) { melhor = v; lim = i; } }
+  const rot = new Int32Array(w * h).fill(-1), fila = new Int32Array(w * h); let maior = [], id = 0;
+  for (let s = 0; s < w * h; s++) {
+    if (rot[s] !== -1 || cinza[s] <= lim) continue;
+    let a = 0, b = 0; fila[b++] = s; rot[s] = id; const px = [];
+    while (a < b) { const q = fila[a++]; px.push(q); const x = q % w, y = (q / w) | 0;
+      for (const n of [x > 0 ? q - 1 : -1, x < w - 1 ? q + 1 : -1, y > 0 ? q - w : -1, y < h - 1 ? q + w : -1]) if (n >= 0 && rot[n] === -1 && cinza[n] > lim) { rot[n] = id; fila[b++] = n; } }
+    if (px.length > maior.length) maior = px; id++;
+  }
+  if (maior.length < w * h * 0.15 || maior.length > w * h * 0.97) return null; // não achou uma folha separada do fundo
+  let tl, tr, br, bl, mtl = Infinity, mtr = -Infinity, mbr = -Infinity, mbl = Infinity;
+  for (const q of maior) { const x = q % w, y = (q / w) | 0;
+    if (x + y < mtl) { mtl = x + y; tl = [x, y]; } if (x + y > mbr) { mbr = x + y; br = [x, y]; }
+    if (x - y > mtr) { mtr = x - y; tr = [x, y]; } if (x - y < mbl) { mbl = x - y; bl = [x, y]; } }
+  const cx = (tl[0] + tr[0] + br[0] + bl[0]) / 4, cy = (tl[1] + tr[1] + br[1] + bl[1]) / 4; // entra 1,5% para não pegar a borda da mesa
+  return [tl, tr, br, bl].map(([x, y]) => [(x + (cx - x) * 0.015) / k, (y + (cy - y) * 0.015) / k]);
+}
+// homografia (4 pontos) por eliminação de Gauss: leva (u,v) do retângulo final para (x,y) da foto
+function scanHomografia(de, para) {
+  const A = [];
+  for (let i = 0; i < 4; i++) { const [u, v] = de[i], [x, y] = para[i];
+    A.push([u, v, 1, 0, 0, 0, -u * x, -v * x, x]); A.push([0, 0, 0, u, v, 1, -u * y, -v * y, y]); }
+  for (let c = 0; c < 8; c++) { let m = c; for (let r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[m][c])) m = r; [A[c], A[m]] = [A[m], A[c]];
+    if (Math.abs(A[c][c]) < 1e-9) return null;
+    for (let r = 0; r < 8; r++) if (r !== c) { const f = A[r][c] / A[c][c]; for (let j = c; j < 9; j++) A[r][j] -= f * A[c][j]; } }
+  return A.map((l, i) => l[8] / l[i]).concat(1);
+}
+function scanEndireitar(cv, cantos) {
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), [tl, tr, br, bl] = cantos;
+  let W = Math.max(dist(tl, tr), dist(bl, br)), H = Math.max(dist(tl, bl), dist(tr, br)); const k = Math.min(1, 2400 / Math.max(W, H)); W = Math.round(W * k); H = Math.round(H * k);
+  const M = scanHomografia([[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]], cantos); if (!M || W < 50 || H < 50) return cv;
+  const src = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data, sw = cv.width, sh = cv.height;
+  const out = Object.assign(document.createElement("canvas"), { width: W, height: H }), og = out.getContext("2d"), img = og.createImageData(W, H), o = img.data;
+  for (let v = 0; v < H; v++) for (let u = 0; u < W; u++) {
+    const z = M[6] * u + M[7] * v + 1, x = Math.min(sw - 1, Math.max(0, Math.round((M[0] * u + M[1] * v + M[2]) / z))), y = Math.min(sh - 1, Math.max(0, Math.round((M[3] * u + M[4] * v + M[5]) / z)));
+    const s = (y * sw + x) * 4, t = (v * W + u) * 4; o[t] = src[s]; o[t + 1] = src[s + 1]; o[t + 2] = src[s + 2]; o[t + 3] = 255; }
+  og.putImageData(img, 0, 0); return out;
+}
+// papel branco: divide cada ponto pela luz de fundo (tira sombra e tom amarelado); "pb" = preto e branco, só o texto
+function scanClarear(cv, modo) {
+  const W = cv.width, H = cv.height, bw = Math.max(1, Math.round(W / 24)), bh = Math.max(1, Math.round(H / 24));
+  const p = Object.assign(document.createElement("canvas"), { width: bw, height: bh }), pg = p.getContext("2d"); pg.drawImage(cv, 0, 0, bw, bh);
+  const f = Object.assign(document.createElement("canvas"), { width: W, height: H }), fg = f.getContext("2d"); fg.imageSmoothingEnabled = true; fg.drawImage(p, 0, 0, W, H);
+  const out = Object.assign(document.createElement("canvas"), { width: W, height: H }), og = out.getContext("2d");
+  const img = cv.getContext("2d").getImageData(0, 0, W, H), d = img.data, fd = fg.getImageData(0, 0, W, H).data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (modo === "pb") { const v = (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) / Math.max(1, fd[i] * 0.3 + fd[i + 1] * 0.59 + fd[i + 2] * 0.11), c = Math.max(0, Math.min(255, (v - 0.55) / 0.33 * 255)); d[i] = d[i + 1] = d[i + 2] = c; }
+    else for (let j = 0; j < 3; j++) d[i + j] = Math.min(255, d[i + j] / Math.max(1, fd[i + j]) * 255 * 1.08);
+  }
+  og.putImageData(img, 0, 0); return out;
+}
+async function escanear() {
+  const arqs = await convEscolher("image/*", true); if (!arqs.length) return;
+  S.convOcupado = true; const paginas = [];
+  try {
+    for (const [n, f] of arqs.entries()) {
+      convStatus(`<span class="spin"></span> ${TT("Escaneando página", "Escaneando página")} ${n + 1} / ${arqs.length}…`);
+      await new Promise(r => setTimeout(r, 30));
+      const cv = await convImagemCanvas(f, true), cantos = scanCantos(cv);
+      paginas.push({ nome: f.name, reta: cantos ? scanEndireitar(cv, cantos) : cv, achou: !!cantos });
+    }
+    S.scan = { paginas, modo: S.scan?.modo || "cor" }; scanMostrar();
+  } catch (e) { console.warn("escanear:", e); convStatus(""); toast(TT("Não consegui escanear: ", "No pude escanear: ") + erroMsg(e), true); }
+  finally { S.convOcupado = false; }
+}
+function scanMostrar() {
+  const sc = S.scan, d = $("#dlgConv"); if (!sc || !d) return;
+  for (const p of sc.paginas) if (p.modo !== sc.modo) { p.final = scanClarear(p.reta, sc.modo); p.modo = sc.modo; }
+  const semRecorte = sc.paginas.filter(p => !p.achou).length;
+  d.querySelector(".stack").innerHTML = `<div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${TT("Escanear páginas", "Escanear páginas")}</h2><button class="icon-btn" data-act="convFechar" title="${TT("Fechar", "Cerrar")}">${iconeSVG("x")}</button></div>
+    <div class="pdf-estilos">${[["cor", TT("Colorido", "Color")], ["pb", TT("Preto e branco", "Blanco y negro")]].map(([m, t]) => `<button class="pdf-estilo ${sc.modo === m ? "on" : ""}" data-act="scanModo" data-id="${m}"><span><b>${t}</b></span></button>`).join("")}</div>
+    <div class="scan-prev">${sc.paginas.map((p, i) => `<img alt="${TT("Página", "Página")} ${i + 1}" src="${p.final.toDataURL("image/jpeg", 0.6)}">`).join("")}</div>
+    ${semRecorte ? `<div class="muted" style="font-size:12.5px">${TT(`Em ${semRecorte} ${semRecorte === 1 ? "foto" : "fotos"} não achei a borda da folha, então ficou a foto inteira (só clareada). Dica: fotografe a folha sobre uma mesa escura.`, `En ${semRecorte} ${semRecorte === 1 ? "foto" : "fotos"} no encontré el borde de la hoja, así que quedó la foto entera (solo aclarada). Consejo: fotografía la hoja sobre una mesa oscura.`)}</div>` : ""}
+    <div class="row"><button class="btn primary" data-act="scanPDF">${iconeSVG("baixar")} ${TT("Baixar PDF", "Descargar PDF")}</button><button class="btn" data-act="scanJPG">${iconeSVG("baixar")} JPG</button><button class="btn" data-act="convAbrir">${TT("Voltar", "Volver")}</button></div>
+    <div id="convStatus" class="muted" style="font-size:13px;min-height:18px"></div>`;
+}
+async function scanBaixar(tipo) {
+  const sc = S.scan; if (!sc || S.convOcupado) return; S.convOcupado = true;
+  try {
+    if (tipo === "pdf") { convStatus(`<span class="spin"></span> ${TT("Montando o PDF…", "Armando el PDF…")}`); convBaixar(await convPDFDeImagens(sc.paginas.map(p => p.final.toDataURL("image/jpeg", 0.9))), TT("escaneado", "escaneado") + ".pdf"); }
+    else { const bs = await Promise.all(sc.paginas.map(p => convBlob(p.final, "image/jpeg")));
+      if (bs.length === 1) convBaixar(bs[0], TT("escaneado", "escaneado") + ".jpg");
+      else { const z = new JSZip(); bs.forEach((b, i) => z.file(`${TT("pagina", "pagina")}-${i + 1}.jpg`, b)); convBaixar(await z.generateAsync({ type: "blob" }), TT("escaneado", "escaneado") + ".zip"); } }
+    convStatus(TT("Pronto! O arquivo foi baixado.", "¡Listo! El archivo se descargó."));
+  } catch (e) { console.warn("escanear:", e); convStatus(""); toast(TT("Não consegui montar o arquivo: ", "No pude armar el archivo: ") + erroMsg(e), true); }
+  finally { S.convOcupado = false; }
+}
+
 const avisoOriginais = n => n ? `<div class="mm-aviso">${iconeSVG("imagem")}<div>${TT(`Para usar as imagens, falta o arquivo original de <b>${n}</b> ${n === 1 ? "material" : "materiais"} neste aparelho (enviados antes desta novidade ou em outro aparelho).`, `Para usar las imágenes, falta el archivo original de <b>${n}</b> ${n === 1 ? "material" : "materiales"} en este dispositivo (subidos antes de esta novedad o en otro dispositivo).`)}<div class="mm-aviso-bts"><button class="btn small" data-act="rpJuntar">${TT("Escolher os arquivos", "Elegir los archivos")}</button></div></div></div>` : "";
 async function conferirOriginais(c) {
   const tem = await idsOriginais(), n = ativos(c).filter(m => temFigura(m) && !m.oficial && !m.arquivo && !m.b64 && !tem.has(idOriginal(m))).length;
