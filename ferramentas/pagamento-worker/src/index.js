@@ -423,6 +423,7 @@ async function cotaPDF(env, email, acao, estilo) {
     return (await r.json()).writeResults.map(w => Number(w.transformResults?.[0]?.integerValue || 0));
   };
   const n = v => Number(v?.integerValue || 0);
+  if (email === ADMIN_EMAIL) return { ok: true, admin: true }; // administrador: sem limite de PDF (pedido do dono em 26/11/2026)
   if (acao === "pronto") { await somar([[docAluno, "pdfs" + sx]]); return { ok: true }; }
   if (acao !== "pedir") return { ok: false, motivo: "erro" };
   let limite = PDF_GRATIS;
