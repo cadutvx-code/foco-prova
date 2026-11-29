@@ -6489,7 +6489,7 @@ $("#cfgProvider").addEventListener("change", mostrarProvedor);
 $("#provaAntigaIn").addEventListener("change", e => { const fs = [...e.target.files]; e.target.value = ""; lerProvasAntigas(fs); });
 $("#novoArquivo").addEventListener("change", e => { S.novo.arquivos.push(...e.target.files); e.target.value = ""; desenharNovo(); });
 // Atualização automática: abas abertas por muito tempo (comum no celular) pegam a versão nova do site
-const VERSAO_APP = "2026-11-28-2133";
+const VERSAO_APP = "2026-11-29-1403";
 let ultimaChecagem = Date.now();
 async function checarVersao() {
   if (Date.now() - ultimaChecagem < 60000 || !/^https?:/.test(location.protocol)) return;
@@ -10260,8 +10260,8 @@ function abrirConversor() {
   if (!d) d = document.body.appendChild(Object.assign(document.createElement("dialog"), { id: "dlgConv" }));
   d.style.width = "min(460px,calc(100vw - 24px))"; S.mescla = null;
   d.innerHTML = `<div class="stack"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${TT("Conversão de arquivos", "Conversión de archivos")}</h2><button class="icon-btn" data-act="convFechar" title="${TT("Fechar", "Cerrar")}">${iconeSVG("x")}</button></div>
-    <div class="muted" style="font-size:13px">${TT("Escolha a conversão e depois o arquivo (pode escolher vários de uma vez). Tudo acontece no seu aparelho: o arquivo não é enviado para nenhum site e não gasta IA.", "Elige la conversión y luego el archivo (puedes elegir varios a la vez). Todo ocurre en tu dispositivo: el archivo no se envía a ningún sitio y no gasta IA.")}</div>
-    <div class="conv-grade"><button class="conv-op conv-largo" data-act="convOp" data-id="juntar"><span class="conv-icones">${convIconeArq("PDF")}<span class="conv-seta">+</span>${convIconeArq("PDF")}<span class="conv-seta">+</span>${convIconeArq("PDF")}<span class="conv-seta">${iconeSVG("seta")}</span>${convIconeArq("PDF")}</span><span class="conv-largo-txt"><b>${TT("Juntar PDFs", "Unir PDFs")}</b><small>${TT("Escolha a ordem das páginas, gire ou tire as que não quiser", "Elige el orden de las páginas, gira o quita las que no quieras")}</small></span></button>${CONV_OPCOES.map(([id, de, para]) => `<button class="conv-op ${id === "scan" ? "conv-scan" : ""}" data-act="convOp" data-id="${id}"><span class="conv-icones">${convIconeArq(de)}<span class="conv-seta">${iconeSVG("seta")}</span>${convIconeArq(para)}</span><small>${de === "#" ? TT("Escanear página", "Escanear página") : `${de} ${TT("para", "a")} ${para}`}</small></button>`).join("")}</div>
+    <div class="muted" style="font-size:13px">${TT("Escolha a conversão e depois o arquivo (pode escolher vários de uma vez). Tudo acontece no seu aparelho: o arquivo não é enviado para nenhum site e não gasta IA (só a primeira opção usa IA).", "Elige la conversión y luego el archivo (puedes elegir varios a la vez). Todo ocurre en tu dispositivo: el archivo no se envía a ningún sitio y no gasta IA (solo la primera opción usa IA).")}</div>
+    <div class="conv-grade"><button class="conv-op conv-largo" data-act="convOp" data-id="digitar"><span class="conv-icones">${convIconeArq("JPG")}<span class="conv-seta">/</span>${convIconeArq("PDF")}<span class="conv-seta">${iconeSVG("seta")}</span>${convIconeArq("PDF")}</span><span class="conv-largo-txt"><b>${TT("Foto ou PDF para texto digitado", "Foto o PDF a texto digitado")}</b><small>${TT("Mande fotos ou um PDF com fotos das páginas: a IA digita tudo numa página branca, como no Word, com as figuras", "Envía fotos o un PDF con fotos de las páginas: la IA lo digita todo en una página blanca, como en Word, con las figuras")}</small></span></button><button class="conv-op conv-largo" data-act="convOp" data-id="juntar"><span class="conv-icones">${convIconeArq("PDF")}<span class="conv-seta">+</span>${convIconeArq("PDF")}<span class="conv-seta">+</span>${convIconeArq("PDF")}<span class="conv-seta">${iconeSVG("seta")}</span>${convIconeArq("PDF")}</span><span class="conv-largo-txt"><b>${TT("Juntar PDFs", "Unir PDFs")}</b><small>${TT("Escolha a ordem das páginas, gire ou tire as que não quiser", "Elige el orden de las páginas, gira o quita las que no quieras")}</small></span></button>${CONV_OPCOES.map(([id, de, para]) => `<button class="conv-op ${id === "scan" ? "conv-scan" : ""}" data-act="convOp" data-id="${id}"><span class="conv-icones">${convIconeArq(de)}<span class="conv-seta">${iconeSVG("seta")}</span>${convIconeArq(para)}</span><small>${de === "#" ? TT("Escanear página", "Escanear página") : `${de} ${TT("para", "a")} ${para}`}</small></button>`).join("")}</div>
     <div id="convStatus" class="muted" style="font-size:13px;min-height:18px"></div></div>`;
   if (!d.open) d.showModal();
 }
@@ -10313,6 +10313,7 @@ async function convImagensParaPDF(arqs) {
 }
 async function converterArquivo(op) {
   if (op === "juntar") { if (S.convOcupado) return; S.mescla = null; return mesclaAdicionar(); }
+  if (op === "digitar") return digitalizar();
   const o = CONV_OPCOES.find(x => x[0] === op); if (!o || S.convOcupado) return; if (op === "scan") return escanear();
   const accept = o[3], [de, para] = op.split("-"), varios = de !== "pdf";
   const arqs = await convEscolher(accept, varios); if (!arqs.length) return;
@@ -10346,6 +10347,123 @@ async function converterArquivo(op) {
     convStatus(TT("Pronto! O arquivo foi baixado.", "¡Listo! El archivo se descargó."));
   } catch (e) { console.warn("conversão:", e); convStatus(""); toast(TT("Não consegui converter: ", "No pude convertir: ") + erroMsg(e), true); }
   finally { S.convOcupado = false; }
+}
+
+/* ---------- Foto para texto digitado (COM IA): fotos ou PDF de páginas → PDF digitado em página branca, com as figuras recortadas ----------
+   Cada página vira JPEG (1600 px para a IA, 2000 px guardado para recortar as figuras). A IA devolve Markdown por página,
+   completa o que está borrado/cortado pelo contexto e marca as figuras com [[FIG:id]] + caixa (0–1000). Gasta 1 uso a cada 10 páginas. */
+const DIG_LOTE = 3, DIG_PARALELO = 3, DIG_MAX = 60;
+const DIG_PEDIDO = `Estas são fotos de páginas de material de estudo (livro, apostila, slide ou caderno). Reescreva cada página como texto digitado, para virar um documento limpo, como se tivesse sido escrito no Word.
+- Transcreva TODO o texto, fielmente, no idioma original e na ordem de leitura. Não resuma, não traduza e não comente.
+- Use Markdown: "# " para o título principal, "## " e "### " para subtítulos, **negrito** onde o original destaca, listas com "- " ou "1. ", tabelas em Markdown. Caixas de destaque, notas e quadros vão com "> ".
+- Se uma parte estiver borrada, apagada, ilegível ou cortada na foto, complete com o que faz sentido pelo contexto (a palavra, a frase ou o item de lista que falta), sem avisar. Só escreva [ilegível] se for impossível saber.
+- Ignore o que não é da página: dedos, mesa, sombra, pedaço da página vizinha, número de página, cabeçalho e rodapé repetidos.
+- Figuras (desenho, esquema, gráfico, foto, diagrama anatômico): NÃO descreva em texto. Ponha uma linha sozinha [[FIG:id]] no lugar onde a figura aparece e liste-a em "figuras" com: id (o mesmo da marca, ex.: "f1"), caixa = [ymin, xmin, ymax, xmax] de 0 a 1000 em relação à foto inteira (a figura inteira com os rótulos dela, sem o texto corrido em volta) e legenda curta (a do material, se houver; senão ""). Tabelas, fórmulas e texto em caixas NÃO são figuras: digite.
+- Se a frase continua na página seguinte, continue normalmente.
+- Não use LaTeX nem $: escreva setas e símbolos direto (→, ↑, ↓, ×, ≥, ≤, ±, ≈, Δ, subscrito como Na+ ou CO2).
+Responda em JSON: {"paginas":[{"n": número da página, "texto": "markdown", "figuras": [...]}]}, um item para cada página enviada.`;
+// LaTeX que escapa da IA (\rightarrow, \frac{a}{b}, ^{2}…) vira símbolo comum
+const DIG_TEX = { rightarrow: "→", to: "→", Rightarrow: "⇒", longrightarrow: "→", leftarrow: "←", leftrightarrow: "↔", uparrow: "↑", downarrow: "↓", times: "×", cdot: "·", geq: "≥", ge: "≥", leq: "≤", le: "≤", pm: "±", approx: "≈", neq: "≠", ne: "≠", Delta: "Δ", delta: "δ", alpha: "α", beta: "β", gamma: "γ", mu: "μ", pi: "π", sum: "Σ", infty: "∞", circ: "°", degree: "°", percent: "%", "%": "%" };
+const digSemTeX = t => String(t || "").replace(/\\frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, "($1)/($2)").replace(/\\(?:text|mathrm|mathbf|textbf)\s*\{([^{}]*)\}/g, "$1").replace(/\\([A-Za-z]+|%)/g, (m, k) => DIG_TEX[k] ?? m).replace(/\^\{([^{}]*)\}/g, "^$1").replace(/_\{([^{}]*)\}/g, "$1").replace(/\$([^$\n]{1,120})\$/g, "$1");
+async function digGuardar(cv) {
+  const k = Math.min(1, 2000 / Math.max(cv.width, cv.height)), r = Object.assign(document.createElement("canvas"), { width: Math.round(cv.width * k), height: Math.round(cv.height * k) }), g = r.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, r.width, r.height); g.drawImage(cv, 0, 0, r.width, r.height);
+  const pg = { w: r.width, h: r.height, ia: await canvasJPEG(r, 1600), blob: await convBlob(r, "image/jpeg") };
+  r.width = r.height = 0; return pg;
+}
+// recorta a figura da página guardada (caixa 0–1000, com uma folguinha); figura minúscula ou a página quase inteira não entra
+async function digRecortar(pg, caixa) {
+  if (!Array.isArray(caixa) || caixa.length !== 4) return null;
+  let [y0, x0, y1, x1] = caixa.map(v => Math.max(0, Math.min(1000, Number(v) || 0)));
+  if (y1 < y0) [y0, y1] = [y1, y0]; if (x1 < x0) [x0, x1] = [x1, x0];
+  if (y1 - y0 < 40 || x1 - x0 < 40 || (y1 - y0) * (x1 - x0) > 940000) return null;
+  pg.bmp ||= await createImageBitmap(pg.blob);
+  const f = 12, X0 = Math.max(0, x0 - f) * pg.w / 1000, Y0 = Math.max(0, y0 - f) * pg.h / 1000, X1 = Math.min(1000, x1 + f) * pg.w / 1000, Y1 = Math.min(1000, y1 + f) * pg.h / 1000;
+  const cv = Object.assign(document.createElement("canvas"), { width: Math.round(X1 - X0), height: Math.round(Y1 - Y0) }), g = cv.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(pg.bmp, X0, Y0, X1 - X0, Y1 - Y0, 0, 0, cv.width, cv.height);
+  const d = { data: cv.toDataURL("image/jpeg", 0.9), w: cv.width, h: cv.height }; cv.width = cv.height = 0; return d;
+}
+async function digitalizar() {
+  if (S.convOcupado) return;
+  const arqs = await convEscolher(IOS ? "" : "image/*,application/pdf,.heic,.heif", true); if (!arqs.length) return;
+  if (!podeUsar()) return;
+  S.convOcupado = true; const es = lsGet("fp-ui", "pt") === "es", paginas = [], spin = `<span class="spin"></span> `;
+  try {
+    // 1) cada página vira imagem
+    for (const f of arqs) {
+      if (paginas.length >= DIG_MAX) break;
+      if (f.type === "application/pdf" || /\.pdf$/i.test(f.name)) {
+        const pdf = await abrirPDF(new Uint8Array(await f.arrayBuffer()));
+        for (let p = 1; p <= pdf.numPages && paginas.length < DIG_MAX; p++) {
+          convStatus(spin + TT(`Preparando a página ${paginas.length + 1}…`, `Preparando la página ${paginas.length + 1}…`));
+          const cv = await paginaCanvas(pdf, p, 2000); paginas.push(await digGuardar(cv)); cv.width = cv.height = 0;
+        }
+        pdf.destroy();
+      } else if (/^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif|bmp|gif)$/i.test(f.name)) {
+        convStatus(spin + TT(`Preparando a página ${paginas.length + 1}…`, `Preparando la página ${paginas.length + 1}…`));
+        const img = /hei[cf]/i.test(f.type) || /\.hei[cf]$/i.test(f.name) ? await fotoParaJPEG(f) : f;
+        paginas.push(await digGuardar(await convImagemCanvas(img, true)));
+      }
+    }
+    if (!paginas.length) throw new Error(TT("escolha fotos (JPG, PNG) ou um PDF", "elige fotos (JPG, PNG) o un PDF"));
+    // 2) a IA lê em lotes, vários ao mesmo tempo; página que falhou tenta de novo sozinha
+    const res = Array(paginas.length).fill(null), lotes = []; let feitas = 0;
+    for (let i = 0; i < paginas.length; i += DIG_LOTE) lotes.push(Array.from({ length: Math.min(DIG_LOTE, paginas.length - i) }, (_, k) => i + k));
+    const mostrar = () => convStatus(spin + TT(`A IA está digitando… ${feitas} de ${paginas.length} ${paginas.length === 1 ? "página" : "páginas"}`, `La IA está digitando… ${feitas} de ${paginas.length} ${paginas.length === 1 ? "página" : "páginas"}`));
+    const fazer = async (idx, repetindo = false) => {
+      const content = [];
+      for (const i of idx) content.push({ type: "text", text: `[Página ${i + 1}]` }, { type: "image", source: { type: "base64", media_type: "image/jpeg", data: paginas[i].ia } });
+      content.push({ type: "text", text: DIG_PEDIDO });
+      try {
+        const r = await chamar({ ferr: "leitura", system: "Você digita páginas fotografadas de material de estudo de medicina, com fidelidade, e completa pelo contexto o que a foto não deixa ler.", messages: [{ role: "user", content }], schema: obj({ paginas: arr(obj({ n: int, texto: str, figuras: arr(obj({ id: str, caixa: arr(int), legenda: str })) })) }), maxTokens: 16000, parcialOk: true });
+        for (const p of r?.paginas || []) { const i = (Number(p.n) || 0) - 1; if (idx.includes(i) && String(p.texto || "").trim()) res[i] = p; }
+      } catch (e) { console.warn("digitar: lote falhou", e); }
+      const faltou = idx.filter(i => !res[i]);
+      if (faltou.length && !repetindo) for (const i of faltou) await fazer([i], true);
+    };
+    let prox = 0; mostrar();
+    await Promise.all(Array.from({ length: Math.min(DIG_PARALELO, lotes.length) }, async () => { while (prox < lotes.length) { const l = lotes[prox++]; await fazer(l); feitas += l.length; mostrar(); } }));
+    const lidas = res.filter(Boolean).length;
+    if (!lidas) throw new Error(TT("a IA não conseguiu ler as páginas agora. Tente de novo daqui a pouco.", "la IA no pudo leer las páginas ahora. Intenta de nuevo en un rato."));
+    gastar("ia", Math.max(1, Math.ceil(lidas / 10)));
+    // 3) monta o PDF (texto corrido, como no Word, com as figuras no lugar)
+    convStatus(spin + TT("Montando o PDF…", "Armando el PDF…"));
+    const base = "https://cdn.jsdelivr.net/npm/pdfmake@0.2.12/build/";
+    if (!window.pdfMake) await carregarScript(base + "pdfmake.min.js");
+    if (!window.pdfMake?.vfs) await carregarScript(base + "vfs_fonts.js");
+    const corpo = []; let nFig = 0;
+    const figura = (d, legenda) => ({ unbreakable: true, margin: [0, 6, 0, 9], stack: [{ image: d.data, fit: [d.w / d.h > 1.6 ? 470 : 400, 320], alignment: "center" }, ...(String(legenda || "").trim() ? [{ text: limpaPDF(legenda), alignment: "center", fontSize: 8.5, italics: true, color: "#556", margin: [0, 3, 0, 0] }] : [])] });
+    for (const [i, p] of res.entries()) {
+      if (!p) { corpo.push(quadroPDF([{ text: TT(`Não consegui ler a página ${i + 1}.`, `No pude leer la página ${i + 1}.`) }], "ATENCAO", es)); continue; }
+      const figs = new Map((p.figuras || []).map(f => [String(f.id || "").trim(), f])), usadas = new Set();
+      const partes = digSemTeX(p.texto).split(/^[ \t]*\[\[\s*FIG\s*:\s*([^\]]*?)\s*\]\][ \t]*$/m);
+      for (const [k, parte] of partes.entries()) {
+        if (k % 2 === 0) { const md = parte.replace(/\[\[\s*FIG\s*:[^\]]*\]\]/g, "").trim(); if (md) corpo.push(...blocosPDF(marked.lexer(md), es)); continue; }
+        const f = figs.get(parte.trim()); if (!f || usadas.has(f)) continue; usadas.add(f);
+        const d = await digRecortar(paginas[i], f.caixa).catch(() => null); if (d) { corpo.push(figura(d, f.legenda)); nFig++; }
+      }
+      for (const f of figs.values()) if (!usadas.has(f)) { const d = await digRecortar(paginas[i], f.caixa).catch(() => null); if (d) { corpo.push(figura(d, f.legenda)); nFig++; } }
+      paginas[i].bmp?.close?.(); paginas[i].bmp = null;
+    }
+    const titulo = arqs.length === 1 ? arqs[0].name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim() || TT("Documento digitado", "Documento digitado") : TT("Documento digitado", "Documento digitado");
+    const dd = {
+      pageSize: "A4", pageMargins: [50, 48, 50, 50], info: { title: limpaPDF(titulo), creator: "Hipocampo Study" },
+      defaultStyle: { fontSize: 11, lineHeight: 1.22, color: "#1c2733" },
+      styles: { h1: { fontSize: 18, bold: true, color: COR_RP, margin: [0, 0, 0, 8] }, h2: { fontSize: 13.5, bold: true, color: COR_RP, margin: [0, 10, 0, 4] }, h3: { fontSize: 11.5, bold: true, margin: [0, 7, 0, 2] } },
+      footer: (n, t) => ({ columns: [{ text: "Hipocampo Study", color: "#889", fontSize: 8 }, { text: `${n} / ${t}`, alignment: "right", color: "#889", fontSize: 8 }], margin: [50, 14, 50, 0] }),
+      content: [
+        { text: limpaPDF(titulo), fontSize: 22, bold: true, color: COR_RP, margin: [0, 0, 0, 4] },
+        { canvas: [{ type: "line", x1: 0, y1: 0, x2: 495, y2: 0, lineWidth: 2, lineColor: COR_RP }], margin: [0, 0, 0, 6] },
+        { text: TT("Digitado por IA a partir das fotos. O que estava borrado ou cortado foi completado pelo contexto: confira os valores importantes no original.", "Digitado por IA a partir de las fotos. Lo que estaba borroso o cortado se completó por el contexto: verifica los valores importantes en el original."), fontSize: 8.5, italics: true, color: "#556", margin: [0, 0, 0, 12] },
+        ...corpo
+      ]
+    };
+    const blob = await new Promise((ok, erro) => { try { pdfMake.createPdf(dd).getBlob(ok); setTimeout(() => erro(new Error(TT("o PDF demorou demais", "el PDF tardó demasiado"))), 120000); } catch (e) { erro(e); } });
+    convBaixar(blob, (limpaPDF(titulo).replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "documento") + TT(" (digitado)", " (digitado)") + ".pdf");
+    const faltam = paginas.length - lidas;
+    convStatus(TT(`Pronto! O PDF digitado foi baixado (${lidas} ${lidas === 1 ? "página" : "páginas"}${nFig ? `, ${nFig} ${nFig === 1 ? "figura" : "figuras"}` : ""}).`, `¡Listo! El PDF digitado se descargó (${lidas} ${lidas === 1 ? "página" : "páginas"}${nFig ? `, ${nFig} ${nFig === 1 ? "figura" : "figuras"}` : ""}).`) + (faltam ? " " + TT(`${faltam} não ${faltam === 1 ? "foi lida" : "foram lidas"}.`, `${faltam} no se ${faltam === 1 ? "pudo" : "pudieron"} leer.`) : "") + (paginas.length >= DIG_MAX ? " " + TT(`Máximo de ${DIG_MAX} páginas por vez.`, `Máximo de ${DIG_MAX} páginas por vez.`) : ""));
+  } catch (e) { console.warn("digitar:", e); convStatus(""); toast(TT("Não consegui digitar: ", "No pude digitar: ") + erroMsg(e), true); }
+  finally { S.convOcupado = false; for (const p of paginas) { p.bmp?.close?.(); p.bmp = null; } }
 }
 
 /* ---------- Escanear (foto de página de caderno/livro → só a página, reta e com fundo branco). Sem IA. ---------- */
