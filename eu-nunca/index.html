@@ -127,6 +127,28 @@
   .placar { display: flex; justify-content: center; gap: 24px; margin-top: 16px; color: var(--muted); font-size: .95rem; }
   .placar b { color: var(--text); }
 
+  .players { background: rgba(255,255,255,.06); border-radius: 16px; padding: 16px; margin-bottom: 20px; }
+  .players h2 { font-size: 1.05rem; margin: 0 0 10px; }
+  .add { display: flex; gap: 8px; }
+  .add input {
+    flex: 1; min-width: 0; padding: 12px 14px; border-radius: 12px; border: 0;
+    font: inherit; background: #fff; color: var(--ink);
+  }
+  .add button { width: auto; padding: 12px 16px; font-size: 1rem; margin: 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .chip {
+    background: rgba(255,255,255,.14); border-radius: 999px; padding: 6px 8px 6px 12px;
+    display: flex; align-items: center; gap: 6px; font-size: .95rem;
+  }
+  .chip button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 1rem; padding: 0 4px; }
+  .dica { color: var(--muted); font-size: .85rem; margin: 10px 0 0; }
+  .vez {
+    text-align: center; font-size: 1.15rem; margin-bottom: 12px;
+    background: rgba(255,255,255,.08); border-radius: 14px; padding: 10px;
+  }
+  .vez b { color: var(--accent); }
+  .placar { flex-wrap: wrap; }
+  .placar .eu { color: var(--accent); }
   .fim { text-align: center; padding: 40px 10px; }
   .fim .emoji { font-size: 3rem; }
 </style>
@@ -138,6 +160,15 @@
 
   <!-- Tela 1: temas -->
   <section id="telaTemas">
+    <div class="players">
+      <h2>👥 Jogadores</h2>
+      <div class="add">
+        <input id="nomePlayer" placeholder="Nome do jogador" maxlength="20">
+        <button class="btn btn-principal" id="btnAddPlayer">+ Adicionar</button>
+      </div>
+      <div class="chips" id="listaPlayers"></div>
+      <p class="dica" id="dicaPlayers">Adicione quantos quiser. Quem começa é sorteado e depois segue a ordem.</p>
+    </div>
     <div class="temas" id="listaTemas"></div>
     <div class="linha-sel">
       <button id="selTodos">Selecionar todos</button>
@@ -153,6 +184,7 @@
       <span id="temasAtivos"></span>
     </div>
 
+    <div class="vez hidden" id="vez"></div>
     <div id="areaCarta"></div>
 
     <div id="controles">
@@ -163,10 +195,7 @@
       <button class="btn btn-avancar" id="btnAvancar">Avançar ➜</button>
     </div>
 
-    <div class="placar">
-      <span>🙅 Nunca: <b id="pNunca">0</b></span>
-      <span>🙋 Já: <b id="pSim">0</b></span>
-    </div>
+    <div class="placar" id="placar"></div>
 
     <button class="btn btn-link" id="btnVoltar">← Trocar temas</button>
   </section>
@@ -300,6 +329,32 @@ const $ = id => document.getElementById(id);
 const selecionados = new Set();
 let baralho = [], indice = 0, respondeu = false;
 let placar = { nunca: 0, sim: 0 };
+let players = [], vezAtual = 0;
+const esc = t => t.replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+
+function desenharPlayers() {
+  const l = $("listaPlayers");
+  l.innerHTML = "";
+  players.forEach((p, i) => {
+    const d = document.createElement("span");
+    d.className = "chip";
+    d.innerHTML = `${i + 1}. ${esc(p.nome)} <button title="Remover">✕</button>`;
+    d.querySelector("button").onclick = () => { players.splice(i, 1); desenharPlayers(); };
+    l.appendChild(d);
+  });
+  $("dicaPlayers").textContent = players.length
+    ? `${players.length} jogador(es). Quem começa é sorteado e depois segue a ordem.`
+    : "Adicione quantos quiser (opcional). Quem começa é sorteado e depois segue a ordem.";
+}
+
+function addPlayer() {
+  const nome = $("nomePlayer").value.trim();
+  if (!nome) { $("nomePlayer").focus(); return; }
+  players.push({ nome, nunca: 0, sim: 0 });
+  $("nomePlayer").value = "";
+  $("nomePlayer").focus();
+  desenharPlayers();
+}
 
 function desenharTemas() {
   const lista = $("listaTemas");
@@ -332,6 +387,8 @@ function comecar() {
   embaralhar(baralho);
   indice = 0;
   placar = { nunca: 0, sim: 0 };
+  players.forEach(p => { p.nunca = 0; p.sim = 0; });
+  vezAtual = players.length ? Math.floor(Math.random() * players.length) : 0;
   $("telaTemas").classList.add("hidden");
   $("telaJogo").classList.remove("hidden");
   $("subtitulo").textContent = "Responda com sinceridade 😏";
@@ -348,11 +405,14 @@ function mostrarCarta() {
   if (indice >= baralho.length) {
     $("contador").textContent = "Fim do baralho";
     $("controles").classList.add("hidden");
+    $("vez").classList.add("hidden");
     $("areaCarta").innerHTML = `
       <div class="carta entrar fim">
         <div><div class="emoji">🎉</div>
         <p class="frase">Acabaram as cartas!</p>
-        <p class="prefixo">Você disse "eu já" ${placar.sim} vezes e "eu nunca" ${placar.nunca} vezes.</p></div>
+        <p class="prefixo">${players.length
+          ? players.map(p => `${esc(p.nome)}: 🙋 ${p.sim} · 🙅 ${p.nunca}`).join("<br>")
+          : `Vocês disseram "eu já" ${placar.sim} vezes e "eu nunca" ${placar.nunca} vezes.`}</p></div>
         <button class="btn btn-principal" onclick="comecar()">Jogar de novo</button>
       </div>`;
     return;
@@ -362,6 +422,12 @@ function mostrarCarta() {
   const c = baralho[indice];
   const t = TEMAS[c.tema];
   $("contador").textContent = `Carta ${indice + 1} de ${baralho.length}`;
+  if (players.length) {
+    $("vez").classList.remove("hidden");
+    $("vez").innerHTML = `🎯 Vez de: <b>${esc(players[vezAtual].nome)}</b>`;
+  } else {
+    $("vez").classList.add("hidden");
+  }
   $("areaCarta").innerHTML = `
     <div class="carta entrar" style="--cor:${t.cor}">
       <span class="tag">${t.emoji} ${t.nome}</span>
@@ -377,6 +443,7 @@ function responder(tipo) {
   if (respondeu) return;
   respondeu = true;
   placar[tipo]++;
+  if (players.length) players[vezAtual][tipo]++;
   const [esc, outro] = tipo === "nunca" ? ["btnNunca", "btnSim"] : ["btnSim", "btnNunca"];
   $(esc).classList.add("escolhido");
   $(outro).classList.add("apagado");
@@ -384,14 +451,21 @@ function responder(tipo) {
 }
 
 function atualizarPlacar() {
-  $("pNunca").textContent = placar.nunca;
-  $("pSim").textContent = placar.sim;
+  $("placar").innerHTML = players.length
+    ? players.map((p, i) => `<span class="${i === vezAtual && indice < baralho.length ? "eu" : ""}">${esc(p.nome)}: 🙋 <b>${p.sim}</b> · 🙅 <b>${p.nunca}</b></span>`).join("")
+    : `<span>🙅 Nunca: <b>${placar.nunca}</b></span><span>🙋 Já: <b>${placar.sim}</b></span>`;
 }
 
 $("btnComecar").onclick = comecar;
 $("btnNunca").onclick = () => responder("nunca");
 $("btnSim").onclick = () => responder("sim");
-$("btnAvancar").onclick = () => { indice++; mostrarCarta(); };
+$("btnAvancar").onclick = () => {
+  indice++;
+  if (players.length) vezAtual = (vezAtual + 1) % players.length;
+  mostrarCarta();
+};
+$("btnAddPlayer").onclick = addPlayer;
+$("nomePlayer").addEventListener("keydown", e => { if (e.key === "Enter") addPlayer(); });
 $("btnVoltar").onclick = () => {
   $("telaJogo").classList.add("hidden");
   $("telaTemas").classList.remove("hidden");
@@ -405,6 +479,7 @@ document.addEventListener("keydown", e => {
 });
 
 desenharTemas();
+desenharPlayers();
 </script>
 </body>
 </html>
