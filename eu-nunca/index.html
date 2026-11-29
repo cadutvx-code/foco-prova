@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eu Nunca</title>
+<style>
+  :root {
+    --bg: #14111f;
+    --bg2: #221b35;
+    --card: #fffaf2;
+    --ink: #1d1a26;
+    --muted: #9a93b0;
+    --text: #f4f1fb;
+    --nunca: #2fbf71;
+    --sim: #ff4d6d;
+    --accent: #ffb703;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: radial-gradient(circle at 20% 0%, var(--bg2), var(--bg) 70%);
+    color: var(--text);
+    display: flex;
+    justify-content: center;
+    padding: 24px 16px 40px;
+  }
+  main { width: 100%; max-width: 520px; }
+  h1 {
+    text-align: center;
+    font-size: 2.6rem;
+    margin: 8px 0 4px;
+    letter-spacing: 1px;
+  }
+  h1 span { color: var(--accent); }
+  .sub { text-align: center; color: var(--muted); margin: 0 0 24px; }
+  .hidden { display: none !important; }
+
+  /* Seleção de temas */
+  .temas { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .tema {
+    border: 2px solid transparent;
+    border-radius: 16px;
+    padding: 16px 12px;
+    color: #fff;
+    cursor: pointer;
+    text-align: left;
+    font: inherit;
+    position: relative;
+    transition: transform .15s, border-color .15s, opacity .15s;
+    opacity: .55;
+  }
+  .tema:hover { transform: translateY(-2px); }
+  .tema.ativo { opacity: 1; border-color: #fff; }
+  .tema.ativo::after {
+    content: "✓";
+    position: absolute; top: 8px; right: 12px;
+    font-weight: 700;
+  }
+  .tema .emoji { font-size: 1.8rem; display: block; margin-bottom: 6px; }
+  .tema .nome { font-weight: 700; font-size: 1rem; display: block; }
+  .tema .qtd { font-size: .8rem; opacity: .85; }
+
+  .btn {
+    display: block;
+    width: 100%;
+    border: 0;
+    border-radius: 14px;
+    padding: 16px;
+    font: inherit;
+    font-weight: 700;
+    font-size: 1.1rem;
+    cursor: pointer;
+    transition: transform .1s, opacity .15s;
+  }
+  .btn:active { transform: scale(.98); }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+  .btn-principal { background: var(--accent); color: #1d1a26; margin-top: 20px; }
+  .btn-link {
+    background: none; color: var(--muted); font-weight: 500;
+    font-size: .95rem; margin-top: 12px; padding: 8px;
+  }
+  .linha-sel { display: flex; justify-content: center; gap: 16px; margin-top: 12px; }
+  .linha-sel button {
+    background: none; border: 0; color: var(--muted);
+    font: inherit; cursor: pointer; text-decoration: underline;
+  }
+
+  /* Jogo */
+  .topo { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: .9rem; margin-bottom: 12px; }
+  .carta {
+    background: var(--card);
+    color: var(--ink);
+    border-radius: 24px;
+    min-height: 320px;
+    padding: 28px 24px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    box-shadow: 0 20px 50px rgba(0,0,0,.45);
+    border-top: 10px solid var(--cor, var(--accent));
+  }
+  .carta.entrar { animation: entrar .35s ease-out; }
+  @keyframes entrar {
+    from { transform: translateX(40px) rotate(3deg); opacity: 0; }
+    to   { transform: none; opacity: 1; }
+  }
+  .carta .tag {
+    align-self: flex-start;
+    font-size: .8rem; font-weight: 700;
+    padding: 6px 12px; border-radius: 999px;
+    background: var(--cor, var(--accent)); color: #fff;
+  }
+  .carta .prefixo { font-size: 1.1rem; color: #6b6578; margin: 20px 0 4px; font-weight: 600; }
+  .carta .frase { font-size: 1.6rem; font-weight: 800; line-height: 1.3; margin: 0; }
+  .carta .marca { text-align: right; color: #b8b2c4; font-size: .85rem; margin-top: 16px; }
+
+  .respostas { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
+  .btn-nunca { background: var(--nunca); color: #fff; }
+  .btn-sim { background: var(--sim); color: #fff; }
+  .respostas .btn.escolhido { outline: 3px solid #fff; outline-offset: 2px; }
+  .respostas .btn.apagado { opacity: .35; }
+  .btn-avancar { background: #fff; color: var(--ink); margin-top: 12px; }
+
+  .placar { display: flex; justify-content: center; gap: 24px; margin-top: 16px; color: var(--muted); font-size: .95rem; }
+  .placar b { color: var(--text); }
+
+  .fim { text-align: center; padding: 40px 10px; }
+  .fim .emoji { font-size: 3rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Eu <span>Nunca</span></h1>
+  <p class="sub" id="subtitulo">Escolha um ou mais temas para começar</p>
+
+  <!-- Tela 1: temas -->
+  <section id="telaTemas">
+    <div class="temas" id="listaTemas"></div>
+    <div class="linha-sel">
+      <button id="selTodos">Selecionar todos</button>
+      <button id="selNenhum">Limpar</button>
+    </div>
+    <button class="btn btn-principal" id="btnComecar" disabled>Começar</button>
+  </section>
+
+  <!-- Tela 2: jogo -->
+  <section id="telaJogo" class="hidden">
+    <div class="topo">
+      <span id="contador">Carta 1 de 10</span>
+      <span id="temasAtivos"></span>
+    </div>
+
+    <div id="areaCarta"></div>
+
+    <div id="controles">
+      <div class="respostas">
+        <button class="btn btn-nunca" id="btnNunca">🙅 Eu nunca</button>
+        <button class="btn btn-sim" id="btnSim">🙋 Eu já</button>
+      </div>
+      <button class="btn btn-avancar" id="btnAvancar">Avançar ➜</button>
+    </div>
+
+    <div class="placar">
+      <span>🙅 Nunca: <b id="pNunca">0</b></span>
+      <span>🙋 Já: <b id="pSim">0</b></span>
+    </div>
+
+    <button class="btn btn-link" id="btnVoltar">← Trocar temas</button>
+  </section>
+</main>
+
+<script>
+const TEMAS = {
+  meninos: {
+    nome: "Noitada dos Meninos", emoji: "🍻", cor: "#3a86ff",
+    cartas: [
+      "dormi no sofá de um amigo depois de uma noitada",
+      "perdi dinheiro numa aposta de futebol",
+      "fingi que sabia consertar alguma coisa do carro",
+      "mandei mensagem pra ex depois de beber",
+      "chorei vendo um jogo do meu time",
+      "comi mais de 10 fatias de pizza numa noite",
+      "fui expulso de um bar",
+      "menti pra minha mãe sobre onde eu estava",
+      "fiquei acordado a noite toda jogando videogame",
+      "esqueci o aniversário de um amigo próximo",
+      "cantei no karaokê achando que estava arrasando",
+      "acordei sem lembrar como cheguei em casa",
+      "usei a mesma camiseta três dias seguidos",
+      "levei um fora na frente dos amigos",
+      "inventei uma desculpa pra não ir num rolê e fui flagrado"
+    ]
+  },
+  rato: {
+    nome: "Rato de Festa", emoji: "🐭", cor: "#8338ec",
+    cartas: [
+      "fui em duas festas na mesma noite",
+      "entrei numa festa sem ser convidado",
+      "fiquei até as luzes acenderem no fim da festa",
+      "fui o último a sair de uma balada",
+      "emendei uma festa no café da manhã",
+      "perdi o celular numa festa",
+      "dancei em cima de uma mesa",
+      "fui em festa sozinho e voltei com amigos novos",
+      "conheci o DJ da festa",
+      "fui trabalhar direto da balada",
+      "perdi a voz de tanto cantar numa festa",
+      "fiz amizade no banheiro da balada",
+      "voltei pra casa descalço",
+      "dormi dentro do Uber voltando da festa",
+      "gastei o salário quase todo num fim de semana"
+    ]
+  },
+  valetudo: {
+    nome: "Festa Vale Tudo", emoji: "🎲", cor: "#fb5607",
+    cartas: [
+      "stalkeei alguém nas redes até achar foto de anos atrás",
+      "fiz algo ilegal (mas inofensivo)",
+      "fingi estar doente pra faltar no trabalho ou escola",
+      "li a conversa de outra pessoa no celular dela",
+      "dei um perdido em alguém no meio de um encontro",
+      "contei um segredo que me pediram pra guardar",
+      "fiquei com alguém que estava nessa roda",
+      "mandei print de conversa pra outra pessoa",
+      "menti a idade pra entrar em algum lugar",
+      "beijei um desconhecido",
+      "dei uma de detetive pra descobrir um namoro de alguém",
+      "fiz uma tatuagem por impulso",
+      "fui pra outra cidade sem planejar",
+      "pedi alguém em namoro bêbado",
+      "fingi não ver alguém conhecido na rua"
+    ]
+  },
+  romantica: {
+    nome: "Festa Romântica", emoji: "💕", cor: "#ff6fa5",
+    cartas: [
+      "me apaixonei à primeira vista",
+      "escrevi uma carta de amor",
+      "chorei por causa de um término",
+      "fiz uma serenata ou surpresa romântica",
+      "fui num encontro às cegas",
+      "me declarei e não fui correspondido",
+      "tive um crush em amigo(a) de amigo(a)",
+      "planejei o nome dos filhos com alguém",
+      "ganhei flores",
+      "fiz um jantar romântico em casa",
+      "voltei com um(a) ex",
+      "disse \"eu te amo\" primeiro",
+      "fiquei com ciúmes de alguém que nem era meu",
+      "guardei uma lembrança de um ex até hoje",
+      "beijei na chuva"
+    ]
+  },
+  picante: {
+    nome: "Festa Muito Picante", emoji: "🌶️", cor: "#e63946",
+    cartas: [
+      "mandei uma foto ousada pra alguém",
+      "fiquei com duas pessoas na mesma festa",
+      "fui pego no flagra num momento íntimo",
+      "tive um sonho picante com alguém dessa roda",
+      "fiquei com alguém no primeiro encontro",
+      "usei aplicativo de relacionamento só pra curtição",
+      "fiquei com alguém bem mais velho(a)",
+      "dei uns amassos num lugar público",
+      "tive um rolo escondido de todo mundo",
+      "fiquei com o(a) ex de um amigo(a)",
+      "mandei mensagem picante pra pessoa errada",
+      "fiz strip-tease pra alguém",
+      "tive uma fantasia que nunca contei pra ninguém",
+      "fiquei com alguém do trabalho",
+      "acordei na casa de alguém sem lembrar o nome"
+    ]
+  },
+  corporativa: {
+    nome: "Festa Corporativa", emoji: "💼", cor: "#2a9d8f",
+    cartas: [
+      "dormi numa reunião online",
+      "fingi que a internet caiu pra sair de uma call",
+      "falei mal do chefe e ele estava ouvindo",
+      "respondi \"todos\" num e-mail sem querer",
+      "fiquei com alguém da empresa na confraternização",
+      "esqueci de desligar o microfone numa reunião",
+      "trabalhei de pijama da cintura pra baixo",
+      "peguei o almoço de outra pessoa da geladeira",
+      "chorei no banheiro do trabalho",
+      "mandei mensagem pessoal no grupo da empresa",
+      "fingi estar ocupado quando o chefe passou",
+      "pedi aumento e consegui",
+      "mexi no celular durante uma apresentação importante",
+      "saí mais cedo achando que ninguém ia perceber",
+      "fui o mais animado do amigo secreto da firma"
+    ]
+  }
+};
+
+const $ = id => document.getElementById(id);
+const selecionados = new Set();
+let baralho = [], indice = 0, respondeu = false;
+let placar = { nunca: 0, sim: 0 };
+
+function desenharTemas() {
+  const lista = $("listaTemas");
+  lista.innerHTML = "";
+  for (const [id, t] of Object.entries(TEMAS)) {
+    const b = document.createElement("button");
+    b.className = "tema" + (selecionados.has(id) ? " ativo" : "");
+    b.style.background = t.cor;
+    b.innerHTML = `<span class="emoji">${t.emoji}</span><span class="nome">${t.nome}</span><span class="qtd">${t.cartas.length} cartas</span>`;
+    b.onclick = () => {
+      selecionados.has(id) ? selecionados.delete(id) : selecionados.add(id);
+      desenharTemas();
+    };
+    lista.appendChild(b);
+  }
+  $("btnComecar").disabled = selecionados.size === 0;
+}
+
+function embaralhar(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function comecar() {
+  baralho = [];
+  selecionados.forEach(id => TEMAS[id].cartas.forEach(c => baralho.push({ tema: id, texto: c })));
+  embaralhar(baralho);
+  indice = 0;
+  placar = { nunca: 0, sim: 0 };
+  $("telaTemas").classList.add("hidden");
+  $("telaJogo").classList.remove("hidden");
+  $("subtitulo").textContent = "Responda com sinceridade 😏";
+  $("temasAtivos").textContent = [...selecionados].map(id => TEMAS[id].emoji).join(" ");
+  mostrarCarta();
+}
+
+function mostrarCarta() {
+  respondeu = false;
+  $("btnNunca").className = "btn btn-nunca";
+  $("btnSim").className = "btn btn-sim";
+  atualizarPlacar();
+
+  if (indice >= baralho.length) {
+    $("contador").textContent = "Fim do baralho";
+    $("controles").classList.add("hidden");
+    $("areaCarta").innerHTML = `
+      <div class="carta entrar fim">
+        <div><div class="emoji">🎉</div>
+        <p class="frase">Acabaram as cartas!</p>
+        <p class="prefixo">Você disse "eu já" ${placar.sim} vezes e "eu nunca" ${placar.nunca} vezes.</p></div>
+        <button class="btn btn-principal" onclick="comecar()">Jogar de novo</button>
+      </div>`;
+    return;
+  }
+
+  $("controles").classList.remove("hidden");
+  const c = baralho[indice];
+  const t = TEMAS[c.tema];
+  $("contador").textContent = `Carta ${indice + 1} de ${baralho.length}`;
+  $("areaCarta").innerHTML = `
+    <div class="carta entrar" style="--cor:${t.cor}">
+      <span class="tag">${t.emoji} ${t.nome}</span>
+      <div>
+        <p class="prefixo">Eu nunca…</p>
+        <p class="frase">${c.texto}</p>
+      </div>
+      <div class="marca">#${indice + 1}</div>
+    </div>`;
+}
+
+function responder(tipo) {
+  if (respondeu) return;
+  respondeu = true;
+  placar[tipo]++;
+  const [esc, outro] = tipo === "nunca" ? ["btnNunca", "btnSim"] : ["btnSim", "btnNunca"];
+  $(esc).classList.add("escolhido");
+  $(outro).classList.add("apagado");
+  atualizarPlacar();
+}
+
+function atualizarPlacar() {
+  $("pNunca").textContent = placar.nunca;
+  $("pSim").textContent = placar.sim;
+}
+
+$("btnComecar").onclick = comecar;
+$("btnNunca").onclick = () => responder("nunca");
+$("btnSim").onclick = () => responder("sim");
+$("btnAvancar").onclick = () => { indice++; mostrarCarta(); };
+$("btnVoltar").onclick = () => {
+  $("telaJogo").classList.add("hidden");
+  $("telaTemas").classList.remove("hidden");
+  $("subtitulo").textContent = "Escolha um ou mais temas para começar";
+};
+$("selTodos").onclick = () => { Object.keys(TEMAS).forEach(id => selecionados.add(id)); desenharTemas(); };
+$("selNenhum").onclick = () => { selecionados.clear(); desenharTemas(); };
+document.addEventListener("keydown", e => {
+  if ($("telaJogo").classList.contains("hidden")) return;
+  if (e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); if (indice < baralho.length) $("btnAvancar").click(); }
+});
+
+desenharTemas();
+</script>
+</body>
+</html>
