@@ -679,6 +679,7 @@ table.cards td,table.cards th{border-bottom:1px solid var(--line);padding:8px;te
 .btn-whats svg{width:19px;height:19px;flex:none}
 .btn-google{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:7px 14px;font-weight:800;cursor:pointer;font-size:13.5px;white-space:nowrap}
 .btn-google:hover{border-color:var(--accent)}
+.moedas-chip{display:inline-flex!important;gap:6px!important;padding:6px 12px!important;font-size:13px;width:auto}.moedas-chip svg{width:16px;height:16px;color:#d49a00}
 .aviso-nuvem{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 16px;border-radius:14px;background:var(--accent-soft);margin-bottom:18px;font-weight:600;max-width:760px}
 @media (max-width:760px){ .sync{display:none} .btn-google span{display:none} }
 .meta-dia{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:14px 18px;border-radius:16px;background:var(--panel);border:1px solid var(--line);margin-bottom:22px;max-width:760px;box-shadow:var(--shadow)}
@@ -2298,12 +2299,13 @@ function geracaoAoVivo(c, tipo, qtd) {
     }
   };
 }
+const custoGerar = () => Math.max(1, Math.ceil((+S.form?.qtd || 10) / 10)); // 1 moeda a cada 10 perguntas/cartões
 async function gerar(tipo, modoProva = false) {
   const c = atual();
   if (!ativos(c).length) return toast("Adicione materiais na aba Materiais primeiro.", true);
-  if (!podeUsar()) return; gastar();
   lerForm();
-  const { qtd, dif, foco } = S.form;
+  const { qtd, dif, foco } = S.form, custo = custoGerar();
+  if (!podeUsar("ia", custo)) return; gastar("ia", custo);
   const f = (foco ? `\nConcentre-se especificamente em: ${foco}.` : "") + (modoProva ? estiloProfTxt(c) : "");
   const d = dif === "mista" ? "Misture níveis de dificuldade (fácil, médio e difícil)." : `Nível de dificuldade: ${dif}.`;
   S.ocupado = tipo; render();
@@ -2906,7 +2908,7 @@ function formGerar(tipo, label, { qtd = true, extra = "", dif = qtd } = {}) {
       <label class="grow">Foco (opcional)<input type="text" id="g-foco" value="${esc(S.form.foco)}" placeholder="ex.: capítulo 3, ciclo de Krebs, só as fórmulas"></label>
     </div>
     ${extra}
-    <div><button type="button" class="btn primary" data-act="gerar" data-id="${tipo}" ${S.ocupado ? "disabled" : ""}>${busy ? `<span class="spin"></span> Gerando… isso pode levar até alguns minutos` : "✨ Gerar " + label}</button></div>
+    <div><button type="button" class="btn primary" data-act="gerar" data-id="${tipo}" ${S.ocupado ? "disabled" : ""}>${busy ? `<span class="spin"></span> Gerando… isso pode levar até alguns minutos` : "✨ Gerar " + label}</button>${ACESSO.admin ? "" : ` <span class="muted" id="gCusto" style="font-size:12.5px">${TT("custa", "cuesta")} ${textoMoedas(custoGerar())}</span>`}</div>
   </div>`;
 }
 
@@ -3060,7 +3062,7 @@ function playerFlashSeq(c) {
   }
   const it = p.fila[0], d = it && c.decks.find(x => x.id === it.did), k = d?.cards[it.i];
   if (!k) {
-    if (p.semLimite) return abas + topo + `<div class="card empty"><p>${TT("Seus usos grátis acabaram por agora.", "Tus usos gratis se acabaron por ahora.")}</p><button class="pill" data-act="pagar">${TT("Ver o Pro", "Ver el Pro")}</button></div>`;
+    if (p.semLimite) return abas + topo + `<div class="card empty"><p>${TT("Suas moedas de hoje acabaram. Amanhã o saldo volta cheio.", "Tus monedas de hoy se acabaron. Mañana el saldo vuelve lleno.")}</p><button class="pill" data-act="pagar">${TT("Ver o Pro", "Ver el Pro")}</button></div>`;
     if (p.falhou && !p.gerando) return abas + topo + `<div class="card empty"><p>${TT("A IA ficou ocupada. Tente de novo.", "La IA está ocupada. Intenta de nuevo.")}</p><button class="pill" data-act="flashMais">${TT("Tentar de novo", "Intentar de nuevo")}</button></div>`;
     return abas + topo + `<div class="fl-cartao"><span class="spin"></span><div class="fl-dica">${TT("Preparando os cartões…", "Preparando las tarjetas…")}</div></div>`;
   }
@@ -3373,7 +3375,7 @@ function atualizarTotalProva() {
   const tot = ["multipla", "vf", "dissertativa"].reduce((x, t) => x + (document.querySelector(`#g-tipos input[data-tipo="${t}"]`)?.checked ? (parseInt($("#g-n-" + t)?.value, 10) || 0) : 0), 0);
   const el = $("#g-total"); if (el) el.innerHTML = tot > 60 ? `<b style="color:var(--bad)">Total: ${tot}. O máximo é 60 questões; o que passar será cortado.</b>` : `Total: <b>${tot}</b> de 60 questões no máximo`;
 }
-document.addEventListener("input", e => { if (/^g-(qtd|dif|foco|tempo|n-)/.test(e.target.id || "")) { lerForm(); if (e.target.id.startsWith("g-n-")) atualizarTotalProva(); } });
+document.addEventListener("input", e => { if (/^g-(qtd|dif|foco|tempo|n-)/.test(e.target.id || "")) { lerForm(); if (e.target.id.startsWith("g-n-")) atualizarTotalProva(); const gc = $("#gCusto"); if (gc) gc.textContent = TT("custa", "cuesta") + " " + textoMoedas(custoGerar()); } });
 // Enter / "OK" do teclado do celular num campo do formulário só fecha o teclado: gerar é só pelo botão
 document.addEventListener("keydown", e => { if (e.key === "Enter" && /^g-(qtd|tempo|foco|n-)/.test(e.target.id || "")) { e.preventDefault(); e.target.blur(); } });
 // Antes de começar: escolher o tempo limite (o cronômetro conta a partir do início da prova)
@@ -4834,6 +4836,16 @@ function conferirValidade() {
   }
 }
 const JANELA_GRATIS = 5 * 3600000; // o limite grátis volta 5 horas depois do 1º uso da janela
+/* ---------- Moedas: saldo diário para tudo que usa IA (grátis 50, Pro 300; volta cheio todo dia, não acumula).
+   O que é leve custa 1; guia, ficha, Ateneo e fotos custam conforme o tamanho. Fica no aparelho e na conta. ---------- */
+const MOEDAS = { gratis: 50, pro: 300 }, CUSTO_ATENEO = 5;
+const diaMoedas = () => new Date().toLocaleDateString("en-CA");
+function moedas() { const m = { dia: "", gastas: 0, ...lsGet("fp-moedas", {}) }; if (m.dia !== diaMoedas()) { m.dia = diaMoedas(); m.gastas = 0; } return m; }
+const limiteMoedas = () => ACESSO.liberado ? MOEDAS.pro : MOEDAS.gratis;
+const saldoMoedas = () => ACESSO.admin ? Infinity : Math.max(0, limiteMoedas() - moedas().gastas);
+const textoMoedas = n => `${n} ${n === 1 ? TT("moeda", "moneda") : TT("moedas", "monedas")}`;
+// custo de um PDF pelo tamanho do material: guia 1 a cada ~10 mil letras (mín. 3), ficha 1 a cada ~20 mil (mín. 2)
+function custoPDF(c, ficha) { const n = ativos(c).reduce((a, m) => a + (m.texto || "").length, 0); return ficha ? Math.max(2, Math.ceil(n / 20000)) : Math.max(3, Math.ceil(Math.min(n, 250000) / 10000)); }
 function uso() {
   const u = { n: 0, ateneos: 0, ini: 0, ...lsGet("fp-uso", {}) };
   if (!u.ini || Date.now() - u.ini >= JANELA_GRATIS) { u.n = 0; u.ateneos = 0; u.ini = 0; } // janela acabou: zera interações e Ateneos
@@ -5139,33 +5151,40 @@ async function verificarAcesso() {
     const m = { ini, n: mesma ? Math.max(lo.n, nN) : daqui ? lo.n : nN, ateneos: mesma ? Math.max(lo.ateneos, aN) : daqui ? lo.ateneos : aN };
     lsSet("fp-uso", m); if (m.n !== nv.n || m.ini !== nv.ini || m.ateneos !== nv.ateneos) F.setDoc(ref, m).catch(() => {});
   } catch {}
+  try {
+    const ref = F.doc(db, `${caminhoUser()}/conta/moedas`), d = await F.getDoc(ref), nv = d.exists() ? d.data() : {}, lo = moedas();
+    const m = { dia: lo.dia, gastas: nv.dia === lo.dia ? Math.max(lo.gastas, nv.gastas || 0) : lo.gastas };
+    lsSet("fp-moedas", m); if (m.gastas !== nv.gastas || m.dia !== nv.dia) F.setDoc(ref, m).catch(() => {});
+  } catch {}
   desenharConta(); render();
 }
 // Confere o limite antes de usar a IA. tipo: "ia" (perguntas, tutor, geração) ou "ateneo"
-function podeUsar(tipo = "ia") {
+function podeUsar(tipo = "ia", custo = 1) {
   conferirValidade();
-  if (ACESSO.liberado) return true;
-  const u = uso(), p = ACESSO.pag;
-  if (tipo === "ateneo" ? u.ateneos < p.ateneos : u.n < p.limite) return true;
+  if (ACESSO.admin) return true;
+  const c = tipo === "ateneo" ? CUSTO_ATENEO : custo, tem = saldoMoedas();
+  if (tem >= c) return true;
+  if (ACESSO.liberado) { toast(TT(`Isto custa ${textoMoedas(c)} e você tem ${textoMoedas(tem)} hoje. O Pro tem ${MOEDAS.pro} por dia: amanhã o saldo volta.`, `Esto cuesta ${textoMoedas(c)} y tienes ${textoMoedas(tem)} hoy. El Pro tiene ${MOEDAS.pro} por día: mañana el saldo vuelve.`), true); return false; }
+  toast(TT(`Isto custa ${textoMoedas(c)} e você tem ${textoMoedas(tem)} hoje (${MOEDAS.gratis} por dia no grátis).`, `Esto cuesta ${textoMoedas(c)} y tienes ${textoMoedas(tem)} hoy (${MOEDAS.gratis} por día en el plan gratis).`), true);
   abrirPagamento(tipo); return false;
 }
 function gastar(tipo = "ia", qtd = 1) {
-  if (ACESSO.liberado) return;
-  const u = uso(); if (tipo === "ateneo") u.ateneos += qtd; else u.n += qtd;
-  if (!u.ini) u.ini = Date.now();
-  lsSet("fp-uso", u);
-  if (NUVEM.user) NUVEM.F.setDoc(NUVEM.F.doc(NUVEM.db, `${caminhoUser()}/conta/uso`), u).catch(() => {});
+  if (ACESSO.admin) return;
+  const m = moedas(); m.gastas += tipo === "ateneo" ? CUSTO_ATENEO * qtd : qtd;
+  lsSet("fp-moedas", m);
+  if (NUVEM.user) NUVEM.F.setDoc(NUVEM.F.doc(NUVEM.db, `${caminhoUser()}/conta/moedas`), m).catch(() => {});
   const chip = $("#planoChip"); if (chip) chip.outerHTML = cartaoPlano();
 }
 function cartaoPlano() {
   const u = uso(), p = ACESSO.pag;
   if (ACESSO.liberado) {
-    if (ACESSO.admin || !ACESSO.expira) return "";
-    const n = diasRestam(ACESSO.expira);
-    if (n > AVISO_DIAS) return "";
-    return `<div class="aviso-nuvem" id="planoChip" style="border-color:#f5a623;background:rgba(245,166,35,.12)">⏳ <b>Seu Pro acaba ${n <= 0 ? "hoje" : n === 1 ? "amanhã" : `em ${n} dias`}</b> (${dataCurta(ACESSO.expira)}). <a href="#" data-act="pagar" style="color:var(--accent);font-weight:800">Renovar por mais 30 dias (R$ ${reais(p.preco)})</a></div>`;
+    if (ACESSO.admin) return "";
+    const n = ACESSO.expira ? diasRestam(ACESSO.expira) : Infinity;
+    if (n <= AVISO_DIAS) return `<div class="aviso-nuvem" id="planoChip" style="border-color:#f5a623;background:rgba(245,166,35,.12)">⏳ <b>Seu Pro acaba ${n <= 0 ? "hoje" : n === 1 ? "amanhã" : `em ${n} dias`}</b> (${dataCurta(ACESSO.expira)}). <a href="#" data-act="pagar" style="color:var(--accent);font-weight:800">Renovar por mais 30 dias (R$ ${reais(p.preco)})</a></div>`;
   }
-  return ""; // plano grátis: sem contador na tela; o aviso aparece só quando bater o limite
+  if (ACESSO.admin) return "";
+  const t = saldoMoedas(), lim = limiteMoedas();
+  return `<div class="aviso-nuvem moedas-chip" id="planoChip">${iconeSVG("moeda")} <b>${t}</b>/${lim} ${TT("moedas hoje", "monedas hoy")} <span class="muted">· ${TT("voltam cheias amanhã", "vuelven llenas mañana")}</span></div>`;
   const venceu = ACESSO.vencido && ACESSO.expira ? `⏰ <b>Seu Pro venceu em ${dataCurta(ACESSO.expira)}.</b> ` : "";
   return `<div class="aviso-nuvem" id="planoChip">${venceu}🎁 Plano grátis: <b>${Math.min(u.n, p.limite)}/${p.limite}</b> interações com a IA${ATENEO_ATIVO ? ` · <b>${Math.min(u.ateneos, p.ateneos)}/${p.ateneos}</b> Ateneos` : ""} · <a href="#" data-act="pagar" style="color:var(--accent);font-weight:800">👑 ${venceu ? "Renovar" : "Quero"} o Pro (R$ ${reais(p.preco)}/mês)</a></div>`;
 }
@@ -5350,7 +5369,7 @@ async function desenharQRPix(codigo) {
 }
 function abrirPagamento(tipo) {
   const p = { ...ACESSO.pag, preco: precoMeu() }, email = emailUser();
-  const acabou = tipo ? `<div class="pro-acabou">${hipoSVG("dormindo", 52)}<div><b>${tipo === "ateneo" ? `Você já fez os ${p.ateneos} Ateneos grátis.` : "Você atingiu o limite grátis."}</b><br>Volta em <b>${tempoParaVoltar() || "algumas horas"}</b>, ou continue agora sem limite com o Pro.</div></div>` : "";
+  const acabou = tipo ? `<div class="pro-acabou">${hipoSVG("dormindo", 52)}<div><b>${TT("Suas moedas de hoje acabaram.", "Tus monedas de hoy se acabaron.")}</b><br>${TT(`Amanhã o saldo volta cheio (${MOEDAS.gratis} moedas). No Pro são ${MOEDAS.pro} moedas por dia.`, `Mañana el saldo vuelve lleno (${MOEDAS.gratis} monedas). En el Pro son ${MOEDAS.pro} monedas por día.`)}</div></div>` : "";
   const renovar = ACESSO.liberado || ACESSO.vencido;
   const msg = `Olá! Quero ${renovar ? "renovar" : "ativar"} o Pro do Hipocampo Study (R$ ${reais(p.preco)}/mês)\nMeu e-mail: ${email || "(coloque aqui o seu Gmail)"}\nSegue o comprovante do Pix:`;
   const num = String(p.whats || "").replace(/\D/g, "");
@@ -6489,7 +6508,7 @@ $("#cfgProvider").addEventListener("change", mostrarProvedor);
 $("#provaAntigaIn").addEventListener("change", e => { const fs = [...e.target.files]; e.target.value = ""; lerProvasAntigas(fs); });
 $("#novoArquivo").addEventListener("change", e => { S.novo.arquivos.push(...e.target.files); e.target.value = ""; desenharNovo(); });
 // Atualização automática: abas abertas por muito tempo (comum no celular) pegam a versão nova do site
-const VERSAO_APP = "2026-11-29-2211";
+const VERSAO_APP = "2026-11-29-2217";
 let ultimaChecagem = Date.now();
 async function checarVersao() {
   if (Date.now() - ultimaChecagem < 60000 || !/^https?:/.test(location.protocol)) return;
@@ -8361,7 +8380,7 @@ function cartaoEntrada() {
    Todo emoji que aparece na tela vira um ícone de linha (mesmo traço dos ícones do menu).
    Emoji sem ícone equivalente (carinhas, trevo…) é tirado. Assim o app inteiro fica com cara profissional. */
 const ICX = {
-  converter: "M4 8h14l-4-4M20 16H6l4 4", girar: "M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7", seta: "M4 12h15M13 6l6 6-6 6", setaBaixo: "M12 4v15M6 13l6 6 6-6", scanner: "M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M3 12h18",
+  converter: "M4 8h14l-4-4M20 16H6l4 4", moeda: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 6.5v11M14.6 9.2c-.3-.9-1.3-1.5-2.6-1.5-1.5 0-2.6.8-2.6 1.9 0 2.6 5.3 1.4 5.3 4 0 1.1-1.1 1.9-2.7 1.9-1.4 0-2.4-.6-2.7-1.6", girar: "M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7", seta: "M4 12h15M13 6l6 6-6 6", setaBaixo: "M12 4v15M6 13l6 6 6-6", scanner: "M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M3 12h18",
   coroa: "M3 8l4 4 5-7 5 7 4-4-2 11H5Z", play: "M7 5v14l12-7Z", pausa: "M8 5v14M16 5v14", parar: "M6 6h12v12H6Z",
   cerebro: "M9.5 4A3 3 0 0 0 6.6 6.3 3 3 0 0 0 4.5 11a3 3 0 0 0 1 5 3 3 0 0 0 4 3.2V4.6M14.5 4a3 3 0 0 1 2.9 2.3 3 3 0 0 1 2.1 4.7 3 3 0 0 1-1 5 3 3 0 0 1-4 3.2V4.6M9.5 4a2.5 2.5 0 0 1 5 0",
   brilho: "M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8ZM19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8Z",
@@ -9530,7 +9549,7 @@ async function labAdiantarVozes(L) {
   if (!q || S.lab !== L || L.pronta !== pr || L.escolha == null || q.falas?.length !== q.alternativas.length || q.falasDe !== labChave()) return;
   labPrepararVozes(labOrdemFalas(q, q.falas), labLang());
 }
-function podeUsarSilencioso() { conferirValidade(); if (ACESSO.liberado) return true; const u = uso(); return u.n < ACESSO.pag.limite; }
+function podeUsarSilencioso() { conferirValidade(); return saldoMoedas() >= 1; }
 
 async function labResponder(i) {
   const L = S.lab, q = L?.q; if (!q || L.escolha != null || L.gerando) return;
@@ -10077,7 +10096,7 @@ function lerFicha(t) {
 async function gerarFicha(c) {
   if (!ativos(c).length) return toast(TT("Adicione materiais primeiro.", "Agrega materiales primero."), true);
   if (!NUVEM.user) return toast(TT("Entre com o Google para gerar o PDF.", "Inicia sesión con Google para generar el PDF."), true);
-  if (!podeUsar()) return;
+  if (!podeUsar("ia", custoPDF(c, true))) return;
   const guia = (S.rpGuia?.[c.id] || "").trim().slice(0, 6000);
   S.rp = { cid: c.id, txt: "" }; render();
   const status = t => { if (S.rp) S.rp.txt = t; const el = $("#rpStatus"); if (el) el.textContent = t; };
@@ -10121,7 +10140,7 @@ async function gerarFicha(c) {
     if (!fichas.length && falha) throw falha;
     if (!fichas.length) throw new Error(TT("A IA está ocupada agora. Tente de novo em alguns minutos.", "La IA está ocupada ahora. Intenta de nuevo en unos minutos."));
     const res = { id: uid(), criado: Date.now(), ficha: true, titulo: fichas.length === 1 ? fichas[0].titulo : fichas.map(f => f.titulo).join(" · ").slice(0, 120), es: idiomaCaderno(c) === "es", fichas, fontes: ativos(c).map(m => m.nome), secoes: [] };
-    gastar(); cotaPDF("pronto", "ficha").catch(() => {});
+    gastar("ia", custoPDF(c, true)); cotaPDF("pronto", "ficha").catch(() => {});
     const cad = S.cadernos.find(x => x.id === c.id) || c; (cad.resumosPdf ||= []).unshift(res); cad.resumosPdf = cad.resumosPdf.slice(0, 12); await salvar(cad);
     S.rp = null; render();
     toast(TT(`Ficha visual pronta (${fichas.length} ${fichas.length === 1 ? "página" : "páginas"}).`, `Ficha visual lista (${fichas.length} ${fichas.length === 1 ? "página" : "páginas"}).`));
@@ -10184,7 +10203,7 @@ async function gerarResumoPDF() {
   if (estiloPDF() === "ficha") return gerarFicha(c);
   if (!ativos(c).length) return toast(TT("Adicione materiais primeiro.", "Agrega materiales primero."), true);
   if (!NUVEM.user) return toast(TT("Entre com o Google para gerar o resumo em PDF.", "Inicia sesión con Google para generar el resumen en PDF."), true);
-  if (!podeUsar()) return;
+  if (!podeUsar("ia", custoPDF(c, false))) return;
   const guia = (S.rpGuia?.[c.id] || "").trim().slice(0, 12000), comFig = S.rpFig !== false;
   const chave = hashRP(JSON.stringify([guia, comFig, idiomaCaderno(c), ativos(c).map(m => [m.nome, m.texto])])), igual = (c.resumosPdf || []).find(x => x.chave === chave && x.completo);
   if (igual && !confirm(TT("Você já tem este guia, feito com os mesmos materiais. Gerar outro mesmo assim? (Cancelar baixa o que já existe)", "Ya tienes esta guía, hecha con los mismos materiales. ¿Generar otra de todos modos? (Cancelar descarga la que ya existe)"))) return baixarResumoPDF(igual.id);
@@ -10262,7 +10281,7 @@ async function gerarResumoPDF() {
       }
       res.secoes.push({ titulo: s.titulo, sub: s.sub || "", partes, figs: fs });
     }
-    if (lido.fim) { origTx("readwrite", s => s.delete("rpc-" + c.id)).catch(() => {}); gastar(); cotaPDF("pronto", "guia").catch(() => {}); } // resumo cortado pela IA não gasta o PDF do dia
+    if (lido.fim) { origTx("readwrite", s => s.delete("rpc-" + c.id)).catch(() => {}); gastar("ia", custoPDF(c, false)); cotaPDF("pronto", "guia").catch(() => {}); } // resumo cortado pela IA não gasta o PDF do dia
     const cad = S.cadernos.find(x => x.id === c.id) || c; (cad.resumosPdf ||= []).unshift(res); cad.resumosPdf = cad.resumosPdf.slice(0, 12); await salvar(cad);
     S.rp = null; render();
     const nf = res.secoes.reduce((n, s) => n + s.figs.length, 0);
@@ -10472,7 +10491,7 @@ function cartaoResumoPDF(c) {
     <label>${TT("O que vai cair na prova ou o que você quer (opcional)", "Lo que entra en el examen o lo que quieres (opcional)")}<textarea id="rpGuia" rows="3" maxlength="12000" placeholder="${TT("Cole aqui o que vai cair na prova. O PDF segue só isso.", "Pega aquí lo que entra en el examen. El PDF sigue solo eso.")}">${esc(S.rpGuia[c.id] || "")}</textarea></label>
     <div class="row" ${ficha ? 'style="display:none"' : ""}><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="rpFig" style="width:auto" ${S.rpFig === false ? "" : "checked"}> ${TT("Incluir imagens", "Incluir imágenes")}</label></div>
     <div id="rpOrig">${!ficha && S.rpFalta?.cid === c.id ? avisoOriginais(S.rpFalta.n) : ""}</div>
-    <div class="row" style="align-items:center"><button class="btn primary" data-act="rpGerar" ${S.rp ? "disabled" : ""}>${aqui ? `<span class="spin"></span> ${TT("Gerando…", "Generando…")}` : ficha ? TT("Gerar ficha visual", "Generar ficha visual") : TT("Gerar guia em PDF", "Generar guía en PDF")}</button><span class="muted" style="font-size:12.5px">${ACESSO.admin ? TT("Sem limite (administrador).", "Sin límite (administrador).") : ACESSO.liberado ? TT("Até 5 por dia de cada estilo.", "Hasta 5 por día de cada estilo.") : TT("1 por dia de cada estilo no plano grátis.", "1 por día de cada estilo en el plan gratis.")}</span><span class="muted" id="rpStatus" style="font-size:13px">${aqui ? esc(S.rp.txt) : ""}</span></div>
+    <div class="row" style="align-items:center"><button class="btn primary" data-act="rpGerar" ${S.rp ? "disabled" : ""}>${aqui ? `<span class="spin"></span> ${TT("Gerando…", "Generando…")}` : ficha ? TT("Gerar ficha visual", "Generar ficha visual") : TT("Gerar guia em PDF", "Generar guía en PDF")}</button><span class="muted" style="font-size:12.5px">${ACESSO.admin ? TT("Sem limite (administrador).", "Sin límite (administrador).") : TT(`Custa ${textoMoedas(custoPDF(c, ficha))} (você tem ${saldoMoedas()} hoje).`, `Cuesta ${textoMoedas(custoPDF(c, ficha))} (tienes ${saldoMoedas()} hoy).`)}</span><span class="muted" id="rpStatus" style="font-size:13px">${aqui ? esc(S.rp.txt) : ""}</span></div>
     ${(c.resumosPdf || []).map(r => `<div class="row" style="align-items:center;justify-content:space-between;border-top:1px solid var(--line,rgba(128,128,128,.25));padding-top:10px"><div class="grow"><b>${esc(r.titulo)}</b><div class="muted" style="font-size:12.5px">${fmtData(r.criado)} · ${r.ficha ? TT(`Ficha visual · ${r.fichas.length} ${r.fichas.length === 1 ? "página" : "páginas"}`, `Ficha visual · ${r.fichas.length} ${r.fichas.length === 1 ? "página" : "páginas"}`) : `${r.secoes.reduce((n, s) => n + (s.figs?.length || 0), 0)} ${TT("imagens", "imágenes")}`}</div></div><button class="btn small primary" data-act="rpBaixar" data-id="${r.id}">${iconeSVG("baixar")} ${TT("Baixar PDF", "Descargar PDF")}</button><button class="btn small danger" data-act="rpApagar" data-id="${r.id}">${TT("Excluir", "Eliminar")}</button></div>`).join("")}</div>`;
 }
 /* ---------- Conversão de arquivos (sem IA: tudo no próprio aparelho, nada é enviado) ---------- */
@@ -10578,7 +10597,7 @@ async function converterArquivo(op) {
 
 /* ---------- Foto para texto digitado (COM IA): fotos ou PDF de páginas → PDF digitado em página branca, com as figuras recortadas ----------
    Cada página vira JPEG (1600 px para a IA, 2000 px guardado para recortar as figuras). A IA devolve Markdown por página,
-   completa o que está borrado/cortado pelo contexto e marca as figuras com [[FIG:id]] + caixa (0–1000). Gasta 1 uso a cada 10 páginas. */
+   completa o que está borrado/cortado pelo contexto e marca as figuras com [[FIG:id]] + caixa (0–1000). Gasta 1 moeda a cada 3 páginas. */
 const DIG_LOTE = 3, DIG_PARALELO = 3, DIG_MAX = 60;
 const DIG_PEDIDO = `Estas são fotos de páginas de material de estudo (livro, apostila, slide ou caderno). Reescreva cada página como texto digitado, para virar um documento limpo, como se tivesse sido escrito no Word.
 - Transcreva TODO o texto, fielmente, no idioma original e na ordem de leitura. Não resuma, não traduza e não comente.
@@ -10652,7 +10671,7 @@ async function digitalizar() {
     await Promise.all(Array.from({ length: Math.min(DIG_PARALELO, lotes.length) }, async () => { while (prox < lotes.length) { const l = lotes[prox++]; await fazer(l); feitas += l.length; mostrar(); } }));
     const lidas = res.filter(Boolean).length;
     if (!lidas) throw new Error(TT("a IA não conseguiu ler as páginas agora. Tente de novo daqui a pouco.", "la IA no pudo leer las páginas ahora. Intenta de nuevo en un rato."));
-    gastar("ia", Math.max(1, Math.ceil(lidas / 10)));
+    gastar("ia", Math.max(1, Math.ceil(lidas / 3)));
     // 3) monta o PDF (texto corrido, como no Word, com as figuras no lugar)
     convStatus(spin + TT("Montando o PDF…", "Armando el PDF…"));
     const base = "https://cdn.jsdelivr.net/npm/pdfmake@0.2.12/build/";
