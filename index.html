@@ -6489,7 +6489,7 @@ $("#cfgProvider").addEventListener("change", mostrarProvedor);
 $("#provaAntigaIn").addEventListener("change", e => { const fs = [...e.target.files]; e.target.value = ""; lerProvasAntigas(fs); });
 $("#novoArquivo").addEventListener("change", e => { S.novo.arquivos.push(...e.target.files); e.target.value = ""; desenharNovo(); });
 // Atualização automática: abas abertas por muito tempo (comum no celular) pegam a versão nova do site
-const VERSAO_APP = "2026-11-29-1403";
+const VERSAO_APP = "2026-11-29-2139";
 let ultimaChecagem = Date.now();
 async function checarVersao() {
   if (Date.now() - ultimaChecagem < 60000 || !/^https?:/.test(location.protocol)) return;
@@ -9736,6 +9736,40 @@ async function caixasDaPagina(pdf, n) {
 }
 const normRP = t => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 // devolve candidatos: { mat, pag, texto, canvas: async () => canvas, inteira } — nada é desenhado ainda
+// Página escaneada (foto da página inteira): acha onde estão as figuras olhando o desenho, não o PDF.
+// Divide a página numa grade; célula de figura = tem cor, ou muito meio-tom/tinta (foto, esquema pintado, gráfico).
+// Texto é feito de traços finos espalhados: pouca tinta por célula, quase sem meio-tom grande. Devolve caixas 0–1.
+function regioesFigura(cv) {
+  const W = cv.width, H = cv.height, d = cv.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, W, H).data;
+  const lum = new Uint8Array(W * H), hist = new Uint32Array(256);
+  for (let i = 0, p = 0; p < W * H; i += 4, p++) { const v = (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) | 0; lum[p] = v; hist[v]++; }
+  let acc = 0, fundo = 255; for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc >= W * H * 0.35) { fundo = v; break; } } // cor do papel
+  const L = Math.max(8, Math.round(W / 44)), cols = Math.ceil(W / L), rows = Math.ceil(H / L), fig = new Uint8Array(cols * rows);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    let n = 0, tinta = 0, meio = 0, cor = 0;
+    for (let y = r * L; y < Math.min(H, r * L + L); y += 2) for (let x = c * L; x < Math.min(W, c * L + L); x += 2) {
+      const p = y * W + x, i = p * 4, v = lum[p]; n++;
+      if (v < fundo - 70) tinta++; else if (v < fundo - 22) meio++;
+      if (Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 45 && v < fundo - 15) cor++;
+    }
+    if (cor / n > 0.12 || meio / n > 0.3 || (tinta + meio) / n > 0.42) fig[r * cols + c] = 1;
+  }
+  // junta células vizinhas (inclusive com 1 célula de folga) e mede cada grupo
+  const vis = new Uint8Array(cols * rows), caixas = [];
+  for (let s = 0; s < cols * rows; s++) {
+    if (!fig[s] || vis[s]) continue;
+    const fila = [s]; vis[s] = 1; let c0 = cols, c1 = 0, r0 = rows, r1 = 0, cel = 0;
+    while (fila.length) {
+      const q = fila.pop(), c = q % cols, r = (q / cols) | 0; cel++;
+      c0 = Math.min(c0, c); c1 = Math.max(c1, c); r0 = Math.min(r0, r); r1 = Math.max(r1, r);
+      for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) { const rr = r + dr, cc = c + dc, k = rr * cols + cc; if (rr >= 0 && rr < rows && cc >= 0 && cc < cols && fig[k] && !vis[k]) { vis[k] = 1; fila.push(k); } }
+    }
+    const w = c1 - c0 + 1, h = r1 - r0 + 1;
+    if (w < cols * 0.18 || h < rows * 0.07 || cel < w * h * 0.35 || w * h > cols * rows * 0.85) continue; // pequeno, ralo (texto) ou a página toda
+    caixas.push([Math.max(0, (c0 - 0.5) / cols), Math.max(0, (r0 - 0.5) / rows), Math.min(1, (c1 + 1.5) / cols), Math.min(1, (r1 + 1.5) / rows)]);
+  }
+  return caixas.slice(0, 4);
+}
 async function figurasDoMaterial(m, notaTexto) {
   const blob = await original(m); if (!blob) return [];
   const out = [];
@@ -9748,6 +9782,16 @@ async function figurasDoMaterial(m, notaTexto) {
     if (nums.length > 120) nums = nums.map(n => [n, notaTexto(txt(n))]).sort((a, b) => b[1] - a[1]).slice(0, 120).map(x => x[0]).sort((a, b) => a - b);
     const achados = [], paginas = [];
     for (const n of nums) { try { paginas.push({ n, ...(await caixasDaPagina(pdf, n)), texto: txt(n) }); } catch {} }
+    // PDF escaneado (cada página é uma foto inteira, sempre no mesmo lugar): o "mesmo lugar" não é decoração aqui.
+    // Procura as figuras desenhadas dentro da foto de cada página (as páginas mais ligadas ao assunto primeiro).
+    const fotoInteira = pg => !pg.deitada && pg.caixas.some(c => (c[2] - c[0]) * (c[3] - c[1]) > .72);
+    if (paginas.length >= 2 && paginas.filter(fotoInteira).length >= paginas.length * .6) {
+      const ordem = paginas.filter(fotoInteira).map(pg => [pg, notaTexto(pg.texto)]).sort((a, b) => b[1] - a[1]).slice(0, 40).map(x => x[0]).sort((a, b) => a.n - b.n);
+      for (const pg of ordem) {
+        try { for (const c of regioesFigura(await paginaCanvas(pdf, pg.n, 900))) out.push({ mat: m.nome, pag: pg.n, texto: pg.texto, inteira: false, canvas: async () => { const cv = await paginaCanvas(pdf, pg.n, 2000); return recortar(cv, c[0] * cv.width, c[1] * cv.height, c[2] * cv.width, c[3] * cv.height); } }); } catch {}
+      }
+      return out;
+    }
     // decoração do modelo (galhinho, faixa, logo): a mesma imagem no mesmo lugar em vários slides não é figura
     const ch = c => c.map(v => Math.round(v * 40)).join(), rep = {};
     paginas.forEach(pg => new Set(pg.caixas.map(ch)).forEach(k => rep[k] = (rep[k] || 0) + 1));
@@ -9979,11 +10023,17 @@ async function gerarFicha(c) {
   const status = t => { if (S.rp) S.rp.txt = t; const el = $("#rpStatus"); if (el) el.textContent = t; };
   try {
     // uma ficha por material (PDF/caderno): os materiais vão em grupos de até 4 (cada grupo = 1 pedido à IA), sem cortar tudo num texto só
+    // material grande vira várias partes (cerca de 1 ficha a cada 30 mil letras, até 6 por material); no total até 10 partes
     const mats = ativos(c), grupos = []; let g = null;
-    for (const m of mats) {
-      const txt = partesDoMapa([m], guia, 1, 28000)[0];
-      if (!g || g.n >= 4 || g.txt.length + txt.length > 60000) grupos.push(g = { n: 0, txt: "", nomes: [] });
-      g.n++; g.txt += (g.txt ? "\n\n" : "") + txt; g.nomes.push(m.nome);
+    const qtd = mats.map(m => Math.min(6, Math.max(1, Math.round((m.texto || "").length / 30000))));
+    while (qtd.reduce((a, b) => a + b, 0) > Math.max(10, mats.length)) { const i = qtd.indexOf(Math.max(...qtd)); if (qtd[i] <= 1) break; qtd[i]--; }
+    for (const [mi, m] of mats.entries()) {
+      const ps = partesDoMapa([m], guia, qtd[mi], 30000);
+      for (const [pi, t] of ps.entries()) {
+        const nome = ps.length > 1 ? `${m.nome} (parte ${pi + 1} de ${ps.length})` : m.nome, txt = t.replace("### " + m.nome + "\n", "### " + nome + "\n");
+        if (!g || g.n >= 4 || g.txt.length + txt.length > 62000) grupos.push(g = { n: 0, txt: "", nomes: [] });
+        g.n++; g.txt += (g.txt ? "\n\n" : "") + txt; g.nomes.push(nome);
+      }
     }
     const limpa = t => textoIA(String(t || "")).replace(/\s+/g, " ").trim(), fichas = []; let falha = null;
     for (const [gi, gr] of grupos.entries()) {
@@ -9994,7 +10044,7 @@ async function gerarFicha(c) {
         try {
           texto = await chamarGemini(cfg(), {
             system: [{ type: "text", text: SYS_BASE + linhaIdioma(c) + "\n" + REGRAS_FICHA }, { type: "text", text: `<materiais>\n${gr.txt}\n</materiais>` }],
-            messages: [{ role: "user", content: `Monte as fichas visuais destes ${gr.n} ${gr.n === 1 ? "material" : "materiais"}, no formato com marcas @@: UMA ficha para CADA material (cada um começa com "### nome"), na mesma ordem: ${gr.nomes.map(n => `"${n}"`).join(", ")}. Se um material for longo e tiver dois grandes temas bem diferentes, pode fazer 2 fichas para ele. Nunca junte dois materiais numa ficha só.${c.materia ? `\nMatéria do caderno: ${c.materia} (escolha colunas e tópicos próprios desta matéria).` : ""}${guia ? `\nGuia do estudante (siga só isto):\n<guia>\n${guia}\n</guia>` : ""}` }],
+            messages: [{ role: "user", content: `Monte as fichas visuais destes ${gr.n} ${gr.n === 1 ? "bloco de material" : "blocos de material"}, no formato com marcas @@: UMA ficha para CADA bloco (cada um começa com "### nome"; partes do mesmo material são blocos separados e cada uma tem a sua ficha, com o assunto daquela parte no título), na mesma ordem: ${gr.nomes.map(n => `"${n}"`).join(", ")}. Se um bloco tiver dois grandes temas bem diferentes, pode fazer 2 fichas para ele. Nunca junte dois blocos numa ficha só.${c.materia ? `\nMatéria do caderno: ${c.materia} (escolha colunas e tópicos próprios desta matéria).` : ""}${guia ? `\nGuia do estudante (siga só isto):\n<guia>\n${guia}\n</guia>` : ""}` }],
             maxTokens: 16000, fundo: true, ferr: "pdf", modelos: MODELOS_GEMINI.slice(0, 1), aoParcial: t => texto = t
           });
         } catch (e) { if (!texto) throw e; } // caiu no meio: aproveita o que chegou
@@ -10072,7 +10122,10 @@ async function gerarResumoPDF() {
   const status = t => { if (S.rp) S.rp.txt = t; const el = $("#rpStatus"); if (el) el.textContent = t; };
   try {
     let figs = [];
-    if (comFig) { try { figs = await coletarFiguras(c, guia, status); } catch (e) { console.warn("figuras:", e); } }
+    if (comFig) {
+      try { figs = await coletarFiguras(c, guia, status); } catch (e) { console.warn("figuras:", e); }
+      if (!figs.length && ativos(c).some(temFigura)) toast(TT("Não achei imagens nos seus materiais (ou falta o arquivo original neste aparelho). O guia sai só com texto.", "No encontré imágenes en tus materiales (o falta el archivo original en este dispositivo). La guía sale solo con texto."));
+    }
     status(TT("Escrevendo o resumo… (pode levar 1 ou 2 minutos)", "Escribiendo el resumen… (puede tardar 1 o 2 minutos)"));
     // material grande vira até 3 lotes (1 pedido cada); o que já foi escrito fica guardado e não é pedido de novo
     const partes = partesDoMapa(ativos(c), guia, RP_LOTES, RP_LOTE), feitas = guardado?.chave === chave && guardado.n === partes.length ? guardado.partes : {}, lidos = [], faltaram = []; let erroRP = null;
@@ -10115,7 +10168,7 @@ async function gerarResumoPDF() {
       const partes = [], fs = [];
       for (const p of s.partes) {
         if (p.md !== undefined) { partes.push({ md: p.md }); continue; }
-        if (!figs[p.fig] || usadas.has(p.fig) || fs.length >= 1 || usadas.size >= 6) continue; // poucas imagens: só onde complementam
+        if (!figs[p.fig] || usadas.has(p.fig) || fs.length >= 1 || usadas.size >= 6 + 4 * (lidos.length - 1)) continue; // poucas imagens: só onde complementam
         usadas.add(p.fig);
         try { const f = figuraFinal(figs[p.fig], p), id = "fig-" + uid(); await origTx("readwrite", st => st.put({ id, data: f.data })); delete f.data; fs.push({ id, ...f }); partes.push({ fig: id }); } catch (e) { console.warn("figura não guardada:", e); }
       }
