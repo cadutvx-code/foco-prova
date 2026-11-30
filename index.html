@@ -4094,6 +4094,83 @@ function falarNavegador(texto, lang) {
     speechSynthesis.speak(u);
   } catch {}
 }
+/* ---------- Ateneo: corrige termos que o reconhecimento de voz entendeu errado, usando o vocabulário dos materiais (sem IA) ----------
+   Uma palavra transcrita que NÃO existe no material, mas soa quase igual a um termo do material, vira o termo certo (com acento).
+   Som em espanhol/português: b=v, s=c=z, ll=y, h muda, g(e,i)=j, qu=k… Também junta palavras partidas ("hipo tálamo" → "hipotálamo"). */
+const semAcentoVoz = t => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+function somDe(p) {
+  return semAcentoVoz(p).replace(/ch/g, "§").replace(/h/g, "").replace(/qu/g, "k").replace(/gu([ei])/g, "g$1").replace(/g([ei])/g, "j$1").replace(/c([ei])/g, "s$1").replace(/c/g, "k")
+    .replace(/z/g, "s").replace(/v/g, "b").replace(/ll/g, "y").replace(/x/g, "ks").replace(/ç/g, "s").replace(/(.)\1+/g, "$1");
+}
+function distancia(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let ant = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const at = [i]; let menor = i;
+    for (let j = 1; j <= b.length; j++) { at[j] = Math.min(ant[j] + 1, at[j - 1] + 1, ant[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); menor = Math.min(menor, at[j]); }
+    if (menor > max) return max + 1; ant = at;
+  }
+  return ant[b.length];
+}
+const VOC_CACHE = new Map();
+// palavras comuns que nunca são "corrigidas" (mesmo que não apareçan no material)
+const VOC_COMUNS = new Set("vamos vemos veces vista vista hacer hacen decir dicen tiene tienen tengo puede pueden puedo quiero quiere queda quedan bueno buena buenos buenas cuando donde porque entonces tambien ademas despues antes ahora siempre nunca mucho mucha muchos muchas poco pocos otro otra otros otras mismo misma todos todas nosotros ellos ellas usted profesor profesora gracias claro decimos vemos podemos sabemos tenemos estamos somos vamos hablar hablamos explicar explico primero segundo tercero ultimo final parte partes forma formas manera cosas cosa ejemplo ejemplos tambem entao porque depois antes agora sempre muito muita outro outra mesmo todos nossa nosso falar professor obrigado".split(" "));
+function vocabularioDe(c) {
+  const mats = c ? ativos(c) : [], chave = (c?.id || "") + "|" + mats.map(m => m.id + ":" + (m.texto || "").length).join(",");
+  if (VOC_CACHE.has(chave)) return VOC_CACHE.get(chave);
+  const conta = new Map();
+  for (const m of mats) for (const w of String(m.texto || "").match(/\p{L}[\p{L}-]{3,}/gu) || []) conta.set(w.toLowerCase(), (conta.get(w.toLowerCase()) || 0) + 1);
+  const exato = new Map(), porSom = new Map();
+  for (const [w, n] of conta) {
+    const s = semAcentoVoz(w), e = exato.get(s); if (!e || n > e.n || (n === e.n && w !== s)) exato.set(s, { w, n }); // guarda a forma mais usada (com acento)
+    if (w.length < 5) continue; const k = somDe(w), a = porSom.get(k); if (!a || n > a.n) porSom.set(k, { w, n });
+  }
+  const termos = [...conta].filter(([w, n]) => w.length >= 7 && n >= 2).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+  const v = { exato, porSom, lista: [...porSom.entries()].map(([k, o]) => ({ k, ...o })), termos };
+  VOC_CACHE.clear(); VOC_CACHE.set(chave, v); return v;
+}
+function corrigirTermos(texto, c) {
+  const v = vocabularioDe(c); if (!v.lista.length || !texto) return { texto, trocas: [] };
+  const trocas = [], molde = (orig, novo) => orig[0] === orig[0].toUpperCase() && orig[0] !== orig[0].toLowerCase() ? novo[0].toUpperCase() + novo.slice(1) : novo;
+  const conhecida = w => v.exato.has(semAcentoVoz(w)) || VOC_COMUNS.has(semAcentoVoz(w));
+  const achar = w => {
+    const s = semAcentoVoz(w); if (w.length < 5 || VOC_COMUNS.has(s)) return null;
+    const ex = v.exato.get(s); if (ex) return ex.w !== w.toLowerCase() && ex.w.length >= 5 ? ex.w : null; // existe no material: só põe o acento certo
+    const k = somDe(w), igual = v.porSom.get(k); if (igual) return igual.w; // soa igual a um termo do material
+    if (w.length < 6) return null;
+    const max = k.length >= 9 ? 2 : 1; let melhor = null, dm = max + 1;
+    for (const o of v.lista) { if (o.n < 2 || o.k[0] !== k[0] || o.w.length < 6) continue; const d = distancia(k, o.k, max); if (d < dm || (d === dm && melhor && o.n > melhor.n)) { dm = d; melhor = o; } }
+    return melhor && dm <= max ? melhor.w : null;
+  };
+  // tokens (palavras e o que fica entre elas), para olhar pares vizinhos sem pular nenhum
+  const tok = texto.split(/(\p{L}[\p{L}-]*)/u), out = [];
+  for (let i = 0; i < tok.length; i++) {
+    const w = tok[i]; if (!(i % 2)) { out.push(w); continue; }
+    // 1) palavra partida: "hipo tálamo" → "hipotálamo"
+    const b = tok[i + 2];
+    if (b && /^\s+$/.test(tok[i + 1]) && w.length >= 2 && b.length >= 3) {
+      const o = v.porSom.get(somDe(w + b)), partes = conhecida(w) && conhecida(b);
+      if (o && o.w.length >= (partes ? 9 : 7) && (!partes || o.n >= 2)) { trocas.push([w + " " + b, o.w]); out.push(molde(w, o.w)); i += 2; continue; }
+    }
+    // 2) palavra que não existe no material, mas soa como um termo dele (ou sem o acento certo)
+    const n = achar(w);
+    if (n && n !== w.toLowerCase()) { if (semAcentoVoz(n) !== semAcentoVoz(w)) trocas.push([w, n]); out.push(molde(w, n)); } else out.push(w);
+  }
+  return { texto: out.join(""), trocas };
+}
+// das várias versões que o navegador ouviu, a que mais combina com o vocabulário do material
+function melhorAlternativa(r, c) {
+  if (r.length < 2) return r[0].transcript;
+  const v = vocabularioDe(c), nota = s => (s.match(/\p{L}{5,}/gu) || []).reduce((n, w) => n + (v.exato.has(semAcentoVoz(w)) ? 1 : 0), 0);
+  let melhor = r[0], nm = nota(r[0].transcript) + 0.5; // a 1ª opção tem uma pequena vantagem
+  for (let i = 1; i < r.length; i++) { const n = nota(r[i].transcript); if (n > nm) { nm = n; melhor = r[i]; } }
+  return melhor.transcript;
+}
+function corrigirResp(t) {
+  const { texto, trocas } = corrigirTermos(t, atual());
+  if (trocas.length) toast(TT(`Corrigi ${trocas.length} ${trocas.length === 1 ? "termo" : "termos"} pelo seu material: `, `Corregí ${trocas.length} ${trocas.length === 1 ? "término" : "términos"} según tu material: `) + trocas.slice(0, 4).map(([a, b]) => `${a} → ${b}`).join(", ") + (trocas.length > 4 ? "…" : ""));
+  return texto;
+}
 let GRAV = null; // gravação do microfone: { stream, p, live? (transcrição ao vivo em pedaços), mr? (gravação inteira de reserva) }
 function fecharVoz() { try { REC?.stop(); } catch {} REC = null; descartarGravacao(); S.falaId++; pararAudio(); clearInterval(S.timerOral); }
 function fecharAoVivo(L) { try { L.proc.onaudioprocess = null; L.proc.disconnect(); L.src.disconnect(); L.ctx.close(); } catch {} }
@@ -4192,11 +4269,11 @@ function mostrarAoVivo(p, L) {
 function iniciarSR(c, p) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   try {
-    const rec = REC = new SR(); rec.lang = vozIdioma(c); rec.continuous = true; rec.interimResults = true;
+    const rec = REC = new SR(); rec.lang = vozIdioma(c); rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 5;
     const base = p.ouvido;
     rec.onresult = ev => {
       let fim = "", parcial = "";
-      for (let i = 0; i < ev.results.length; i++) { const r = ev.results[i]; if (r.isFinal) fim += r[0].transcript; else parcial += r[0].transcript; }
+      for (let i = 0; i < ev.results.length; i++) { const r = ev.results[i]; if (r.isFinal) fim += melhorAlternativa(r, c); else parcial += r[0].transcript; }
       p.ouvido = (base + " " + fim).trim(); p.parcial = parcial;
       const ta = $("#oralResp"); if (ta) ta.value = (p.base + p.ouvido + (parcial ? " " + parcial : "")).trim();
     };
@@ -4234,17 +4311,17 @@ async function pararGravacao() {
       catch (e) { toast("Não consegui transcrever o áudio: " + erroMsg(e), true); }
       if (S.player !== p) return;
     }
-    p.transcrevendo = false; p.resp = (p.base + p.ouvido).trim();
+    p.transcrevendo = false; p.resp = corrigirResp((p.base + p.ouvido).trim());
     if (!p.ouvido) toast(L.blocos && L.vozTotal < 0.3 ? "O microfone está muito baixo: não consegui ouvir sua voz. Fale mais perto ou confira qual microfone o navegador está usando." : "Não entendi o áudio. Tente de novo, falando mais perto do microfone.", true);
     return render();
   }
   const aoVivo = (p.ouvido + " " + p.parcial).trim();
-  if (!g?.mr) { g?.stream?.getTracks().forEach(t => t.stop()); p.resp = (p.base + aoVivo).trim(); return render(); }
+  if (!g?.mr) { g?.stream?.getTracks().forEach(t => t.stop()); p.resp = corrigirResp((p.base + aoVivo).trim()); return render(); }
   try { g.mr.state !== "inactive" && g.mr.stop(); } catch {}
   await g.pronto; g.stream.getTracks().forEach(t => t.stop());
   // o navegador já transcreveu ao vivo: usa esse texto
   if (aoVivo.split(/\s+/).length >= 3 || !g.pedacos.length) {
-    p.resp = (p.base + aoVivo).trim(); render();
+    p.resp = corrigirResp((p.base + aoVivo).trim()); render();
     if (!aoVivo && !g.pedacos.length) toast("Não ouvi nada. Tente de novo, mais perto do microfone.");
     return;
   }
@@ -4254,8 +4331,8 @@ async function pararGravacao() {
     const txt = await transcreverAudio(new Blob(g.pedacos, { type: g.mr.mimeType || "audio/webm" }), vozIdioma(atual()));
     if (S.player !== p) return;
     if (!txt) toast("Não entendi o áudio. Tente de novo, mais perto do microfone.");
-    p.resp = (p.base + txt).trim();
-  } catch (e) { toast("Não consegui transcrever o áudio: " + erroMsg(e), true); p.resp = (p.base + aoVivo).trim(); }
+    p.resp = corrigirResp((p.base + txt).trim());
+  } catch (e) { toast("Não consegui transcrever o áudio: " + erroMsg(e), true); p.resp = corrigirResp((p.base + aoVivo).trim()); }
   p.transcrevendo = false; render();
 }
 // Volume (RMS) de uma gravação: separa microfone mudo de fala baixa
@@ -4296,7 +4373,7 @@ async function transcreverAudio(blob, lang) {
   for (const nome of livres.length ? livres : MODELOS_GEMINI) {
     try {
       const m = AI.getGenerativeModel(ai, { model: nome, generationConfig: { temperature: 0 } });
-      const r = await prazo(m.generateContent([{ inlineData: { mimeType, data } }, { text: `Transcreva fielmente, palavra por palavra, SOMENTE o que for realmente falado neste áudio (português ou espanhol). Escreva exatamente no idioma falado: NUNCA traduza. NUNCA invente, complete ou adivinhe frases: se o áudio estiver mudo, só com ruído ou sem fala clara, responda exatamente [SEM_FALA]. Responda SOMENTE com o texto transcrito, sem comentários.` }]), 25000);
+      const r = await prazo(m.generateContent([{ inlineData: { mimeType, data } }, { text: `Transcreva fielmente, palavra por palavra, SOMENTE o que for realmente falado neste áudio (português ou espanhol). Escreva exatamente no idioma falado: NUNCA traduza. NUNCA invente, complete ou adivinhe frases: se o áudio estiver mudo, só com ruído ou sem fala clara, responda exatamente [SEM_FALA]. Responda SOMENTE com o texto transcrito, sem comentários.${(() => { const tt = vocabularioDe(atual()).termos.slice(0, 150); return tt.length ? `\nTermos técnicos do material de estudo (quando forem falados, escreva-os exatamente assim, com a grafia e os acentos corretos; não os escreva se não forem falados): ${tt.join(", ")}.` : ""; })()}` }]), 25000);
       registrarIA("ateneo", nome, r.response.usageMetadata, { est: !r.response.usageMetadata });
       const txt = (r.response.text?.() || "").trim().replace(/^["“]|["”]$/g, "");
       return /\[?SEM_FALA\]?/i.test(txt) && txt.length < 20 ? "" : txt.replace(/\[?SEM_FALA\]?/gi, "").trim();
@@ -6532,7 +6609,7 @@ $("#cfgProvider").addEventListener("change", mostrarProvedor);
 $("#provaAntigaIn").addEventListener("change", e => { const fs = [...e.target.files]; e.target.value = ""; lerProvasAntigas(fs); });
 $("#novoArquivo").addEventListener("change", e => { S.novo.arquivos.push(...e.target.files); e.target.value = ""; desenharNovo(); });
 // Atualização automática: abas abertas por muito tempo (comum no celular) pegam a versão nova do site
-const VERSAO_APP = "2026-11-29-2231";
+const VERSAO_APP = "2026-11-30-1042";
 let ultimaChecagem = Date.now();
 async function checarVersao() {
   if (Date.now() - ultimaChecagem < 60000 || !/^https?:/.test(location.protocol)) return;
