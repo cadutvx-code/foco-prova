@@ -6489,7 +6489,7 @@ $("#cfgProvider").addEventListener("change", mostrarProvedor);
 $("#provaAntigaIn").addEventListener("change", e => { const fs = [...e.target.files]; e.target.value = ""; lerProvasAntigas(fs); });
 $("#novoArquivo").addEventListener("change", e => { S.novo.arquivos.push(...e.target.files); e.target.value = ""; desenharNovo(); });
 // Atualização automática: abas abertas por muito tempo (comum no celular) pegam a versão nova do site
-const VERSAO_APP = "2026-11-29-2139";
+const VERSAO_APP = "2026-11-29-2147";
 let ultimaChecagem = Date.now();
 async function checarVersao() {
   if (Date.now() - ultimaChecagem < 60000 || !/^https?:/.test(location.protocol)) return;
@@ -9887,36 +9887,63 @@ const REGRAS_RP = `Regras do resumo:
 - Escreva como um bom professor prepara o aluno para a prova: conceito, classificação, como reconhecer e aplicar, e o que costuma confundir. Frases curtas, subtítulos "###" e listas.
 - Toda classificação com pontos de corte, comparação, indicação ou permitido/proibido vira TABELA em Markdown (uma linha por faixa; nunca uma frase corrida com siglas). Escreva os diagnósticos por extenso.
 - Seja COMPLETO no que foi pedido: não deixe um item só com o nome; explique e dê os exemplos que o material traz. Se houver fórmula, resolva um exemplo passo a passo com números do material.
-- Quadros (linha começando com ">", no máximo 3 por seção): "> [!CLAVE] ..." conceito central, "> [!ATENCAO] ..." erro comum ou conflito, "> [!MACETE] ..." para memorizar.
+- Estilo direto ao ponto: frases curtas, negrito só no que cai na prova, nada de introdução longa. Os exemplos do formato são só de organização: o conteúdo vem SEMPRE do material desta matéria.\n- Quadros (linha começando com ">", no máximo 3 por seção): "> [!TRAMPA] ..." pegadinha ou erro comum, "> [!RECONHECER] ..." como reconhecer, "> [!CLAVE] ..." conceito central.
 - Sem HTML, sem emojis, sem LaTeX, sem referências de arquivo ou página, sem dizer "segundo o material".`;
 const FORMATO_RP = `Responda SOMENTE neste formato, com cada marca no começo de uma linha:
-@@TITULO título curto e específico
+@@TITULO título curto e específico do assunto
 @@MINIMO
 - de 5 a 8 frases curtas com o mínimo para o dia da prova
-@@SECAO nome do assunto
-texto da seção em Markdown
+@@SECAO nome do tema | rótulo curto opcional (ex.: "Unidade 3", "Capítulo 2"; deixe vazio se não houver)
+@@DADOS
+RÓTULO: valor
+(de 4 a 8 linhas: a "ficha" do tema com os dados que mais caem na prova. Rótulo de 1 a 3 palavras, valor de 1 a 6 palavras. Escolha rótulos próprios DESTE tema e DESTA matéria: fisiologia → Onde ocorre, Função, Valor normal, Regulação; farmacologia → Classe, Mecanismo, Indicação, Efeito adverso; anatomia → Localização, Irrigação, Inervação; microbiologia → Gram, Catalase, Fator de virulência; história → Período, Causa, Consequência. Nunca use rótulos de outra matéria.)
+### Subtítulo
+texto curto, listas e tabelas em Markdown
 @@FIG número | legenda curta do que mostra | y0,x0,y1,x1
-mais texto da seção, se houver
+(a figura logo DEPOIS do texto ou tabela que ela ilustra)
+@@PASSOS
+Nome da etapa: o que acontece, em uma frase
+(só para processo com etapas ou fases em ordem: de 2 a 6 linhas)
+@@CARTOES
+Conceito: definição curta
+(para 2 a 6 conceitos parecidos que valem a pena lado a lado)
+> [!TRAMPA] a confusão que mais cai na prova
+> [!RECONHECER] como reconhecer na questão, no desenho, no exame ou no laboratório
+> [!CLAVE] o conceito central
+@@CASO situação curta (caso clínico, se for da saúde; senão, situação prática) | o que se pergunta | resposta com o porquê
 @@SECAO ...
 @@FIM
-(de 3 a 10 seções; termine sempre com @@FIM)`;
+Em cada seção: comece com @@DADOS, use subtítulos ###, tabela quando houver comparação, 1 ou 2 quadros [!TRAMPA]/[!RECONHECER], @@PASSOS ou @@CARTOES quando fizer sentido e termine com 1 @@CASO quando o tema permitir.
+Com vários temas, as duas últimas seções podem ser "Quadros comparativos" (tabelas que comparam os temas entre si) e "Pegadinhas que mais caem" (lista).
+(de 3 a 12 seções; termine sempre com @@FIM)`;
 function lerMarcasRP(t) {
   const r = { titulo: "", minimo: [], secoes: [], fim: false }; let onde = "", s = null;
+  const md = l => { const u = s.partes.at(-1); if (u && u.md !== undefined) u.md += l + "\n"; else s.partes.push({ md: l + "\n" }); };
   for (const l of String(t || "").split(/\r?\n/)) {
-    const m = l.match(/^\s*(?:[*#`]+\s*)?@@\s*(TITULO|MINIMO|SECAO|FIG|FIM)\b[:\s]*(.*)$/i);
+    const m = l.match(/^\s*(?:[*#`]+\s*)?@@\s*(TITULO|MINIMO|SECAO|FIG|FIM|DADOS|PASSOS|CARTOES|CASO)\b[:\s]*(.*)$/i);
     if (!m) {
       if (onde === "min") { const x = l.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").replace(/\*\*/g, "").trim(); if (x) r.minimo.push(semEmojiTexto(x)); }
-      else if (s) { const u = s.partes.at(-1); if (u && u.md !== undefined) u.md += l + "\n"; else s.partes.push({ md: l + "\n" }); }
+      else if (s && /^(dados|passos|cartoes)$/.test(onde)) {
+        const x = l.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").trim(); if (!x) continue;
+        const i = x.indexOf(":");
+        if (i > 0 && i < 70 && !/^[#|>]/.test(x)) { s.partes.at(-1)[onde].push([semEmojiTexto(x.slice(0, i).replace(/\*\*/g, "").trim()), semEmojiTexto(x.slice(i + 1).trim())]); continue; }
+        onde = "sec"; md(l);
+      }
+      else if (s) md(l);
       continue;
     }
     const k = m[1].toUpperCase(), v = m[2].trim();
     if (k === "TITULO") { r.titulo = semEmojiTexto(v.replace(/[*#]/g, "")); onde = ""; }
     else if (k === "MINIMO") { onde = "min"; s = null; }
     else if (k === "FIM") { r.fim = true; break; }
-    else if (k === "SECAO") { onde = "sec"; s = { titulo: semEmojiTexto(v.replace(/[*#]/g, "").replace(/^\d+[.)]\s*/, "")), partes: [] }; r.secoes.push(s); }
-    else if (s) { const p = v.split("|"), n = parseInt((p[0].match(/\d+/) || [])[0]); if (Number.isInteger(n)) s.partes.push({ fig: n, legenda: semEmojiTexto((p[1] || "").trim()), caixa: ((p[2] || "").match(/\d+(?:\.\d+)?/g) || []).map(Number) }); }
+    else if (k === "SECAO") { const [ti, sub] = v.split("|"); onde = "sec"; s = { titulo: semEmojiTexto((ti || "").replace(/[*#]/g, "").replace(/^\d+[.)]\s*/, "")), sub: semEmojiTexto((sub || "").replace(/[*#"]/g, "").trim()), partes: [] }; r.secoes.push(s); }
+    else if (!s) continue;
+    else if (k === "DADOS" || k === "PASSOS" || k === "CARTOES") { onde = k.toLowerCase(); s.partes.push({ [onde]: [] }); }
+    else if (k === "CASO") { onde = "sec"; const p = v.split("|").map(x => semEmojiTexto(x.trim())); if (p.length >= 2 && p[0] && p.at(-1)) s.partes.push({ caso: { q: p[0], pede: p.length > 2 ? p[1] : "", r: p.at(-1) } }); }
+    else { onde = "sec"; const p = v.split("|"), n = parseInt((p[0].match(/\d+/) || [])[0]); if (Number.isInteger(n)) s.partes.push({ fig: n, legenda: semEmojiTexto((p[1] || "").trim()), caixa: ((p[2] || "").match(/\d+(?:\.\d+)?/g) || []).map(Number) }); }
   }
-  r.secoes = r.secoes.filter(x => x.titulo && x.partes.some(p => p.md?.trim()));
+  for (const x of r.secoes) x.partes = x.partes.filter(p => !(p.dados || p.passos || p.cartoes) || (p.dados || p.passos || p.cartoes).length);
+  r.secoes = r.secoes.filter(x => x.titulo && x.partes.some(p => p.md?.trim() || p.dados || p.passos || p.cartoes || p.caso));
   r.minimo = r.minimo.slice(0, 8);
   return r;
 }
@@ -9945,8 +9972,13 @@ const SCH_FICHA = obj({ fichas: arr(obj({ titulo: str, subtitulo: str, colunas: 
 const REGRAS_FICHA = `Você monta FICHAS VISUAIS de revisão para prova (como um cartaz-resumo de uma página por tema), só com o que está no material. Serve para QUALQUER matéria (fisiologia, anatomia, bioquímica, farmacologia, microbiologia, história, direito, física…): não existe um molde fixo.
 PRIMEIRO descubra qual é a matéria e o tipo de conteúdo; DEPOIS escolha a organização que melhor resume ESTE material.
 - UMA ficha para CADA material enviado (cada material começa com "### nome"); um material longo com dois grandes temas bem diferentes pode ter 2 fichas. Nunca junte materiais diferentes na mesma ficha. Se houver guia do estudante, siga só o que ela pede.
-- "colunas" = de 1 a 4 blocos lado a lado. Escolha o que faz sentido para o assunto:
-  • itens do mesmo tipo para COMPARAR (bactérias, doenças, hormônios, fármacos, músculos, períodos históricos, leis);
+- "tipo" da ficha (3º campo do @@FICHA), escolhido pelo CONTEÚDO, não pela matéria:
+  • comparar = itens do mesmo tipo lado a lado (doenças, fármacos, hormônios, microrganismos, músculos, leis, períodos);
+  • processo = etapas ou fases em ordem, cada coluna é uma etapa (potencial de ação, ciclo cardíaco, coagulação, glicólise, mitose, um procedimento);
+  • conceitos = blocos temáticos ou estruturas sem itens para comparar (anatomia de um órgão, definições, princípios, visão geral).
+  Fichas de matérias diferentes NÃO devem sair iguais: cada uma segue a organização do seu próprio conteúdo.
+- "colunas" = de 1 a 4 blocos (no tipo processo, até 5 etapas). Escolha o que faz sentido para o assunto:
+  • itens do mesmo tipo para COMPARAR (doenças, hormônios, fármacos, microrganismos, músculos, períodos históricos, leis);
   • ou as ETAPAS / FASES de um processo (ex.: fisiologia → fases do potencial de ação, etapas da coagulação, fases do ciclo cardíaco);
   • ou os ÓRGÃOS / ESTRUTURAS / SISTEMAS envolvidos;
   • ou blocos temáticos ("Visão geral", "Mecanismo", "Regulação") quando o tema não tem itens para comparar.
@@ -9959,7 +9991,7 @@ PRIMEIRO descubra qual é a matéria e o tipo de conteúdo; DEPOIS escolha a org
 - "pontos": de 4 a 6 pontos-chave para a prova, cada um com no máximo 14 palavras, no formato "Nome: fato que mais cai".
 - Seja fiel ao material: nunca invente valores, doses ou classificações. Escreva com acentuação correta (tildes, ñ, ç, ã). Sem emojis, sem negrito, sem LaTeX.
 Responda SOMENTE neste formato de texto (cada marca no começo da linha):
-@@FICHA título da ficha | subtítulo curto
+@@FICHA título da ficha | subtítulo curto | tipo (comparar, processo ou conceitos)
 @@COLUNA nome do item | linha curta que o define
 ## Título do tópico
 - item curto
@@ -9992,9 +10024,9 @@ function lerFicha(t) {
     const l = l0.trim(); if (!l) continue;
     const m = l.match(/^(?:[#*`>\s]*)@@\s*(FICHA|COLUNA|TABELA|PONTOS|FIM)\b[:\s]*(.*)$/i);
     if (m) {
-      const tag = m[1].toUpperCase(), [a = "", b = ""] = m[2].split("|").map(x => corta(x));
+      const tag = m[1].toUpperCase(), [a = "", b = "", c3 = ""] = m[2].split("|").map(x => corta(x));
       if (tag === "FIM") { fim = true; break; }
-      if (tag === "FICHA") { f = { titulo: a, subtitulo: b, colunas: [], tabela: { cabecalho: [], linhas: [] }, pontos: [] }; fichas.push(f); k = tp = null; onde = ""; }
+      if (tag === "FICHA") { f = { titulo: a, subtitulo: b, modelo: normRP(c3).replace(/[^a-z]/g, ""), colunas: [], tabela: { cabecalho: [], linhas: [] }, pontos: [] }; fichas.push(f); k = tp = null; onde = ""; }
       else if (!f) continue;
       else if (tag === "COLUNA") { k = { nome: a, sub: b, topicos: [] }; f.colunas.push(k); tp = null; onde = "col"; }
       else if (tag === "TABELA") { onde = "tab"; k = tp = null; }
@@ -10051,7 +10083,7 @@ async function gerarFicha(c) {
       } catch (e) { if (e.cota || !fichas.length) { falha = e; } console.warn("ficha, parte " + (gi + 1) + ":", e); if (e.cota) break; continue; }
       const r = lerFicha(texto);
       fichas.push(...(r?.fichas || []).map(f => ({
-        titulo: limpa(f.titulo), subtitulo: limpa(f.subtitulo),
+        titulo: limpa(f.titulo), subtitulo: limpa(f.subtitulo), modelo: /^(proc|etap|fase|ciclo|via|sequ)/.test(f.modelo || "") ? "processo" : /^(conc|estru|grade|tema|mapa)/.test(f.modelo || "") ? "conceitos" : "comparar",
         colunas: (f.colunas || []).slice(0, 4).map(k => ({ nome: limpa(k.nome), sub: semNA(limpa(k.sub)), topicos: (k.topicos || []).slice(0, 9).map(t => ({ titulo: limpa(t.titulo), itens: (t.itens || []).map(limpa).filter(x => x && !NAO_APLICA.test(x) && !NAO_APLICA.test(x.replace(/^[^:]{1,40}:\s*/, ""))).slice(0, 4) })).filter(t => t.titulo && !NAO_APLICA.test(t.titulo) && t.itens.length) })).filter(k => k.nome && k.topicos.length),
         tabela: tabelaSemNA(f.tabela),
         pontos: (f.pontos || []).map(limpa).filter(x => x && !NAO_APLICA.test(x)).slice(0, 6)
@@ -10076,8 +10108,9 @@ function iconeFicha(titulo, cor) {
     : /mecan|funcao|fisio|acao|efeito/.test(t) ? "engrenagem" : /regula|control/.test(t) ? "balanca" : /valor|numer|dose/.test(t) ? "grafico" : "ponto";
   return { svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><path d="${ICX[nome]}" fill="none" stroke="${cor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`, width: 8.5, margin: [0, 0.5, 3, 0] };
 }
+const FICHA_TOPOS = ["#16324f", "#3b2466", "#0f4c3a", "#5c1f3a", "#1f4466", "#4a3412"];
 function docFicha(r) {
-  const L = (pt, e) => r.es ? e : pt, paginas = [];
+  const L = (pt, e) => r.es ? e : pt, paginas = [], topo = FICHA_TOPOS[[...String(r.fontes?.[0] || r.titulo)].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) % FICHA_TOPOS.length];
   for (const [i, f] of r.fichas.entries()) {
     const n = f.colunas.length, letras = Math.max(...f.colunas.map(k => k.topicos.reduce((a, t) => a + t.titulo.length + t.itens.join(" ").length, 0)));
     const fs = Math.max(5.6, Math.min(9, (n >= 4 ? 7.6 : n === 3 ? 8.2 : 8.8) - Math.max(0, (letras - (n >= 3 ? 650 : 900)) / 240)));
@@ -10086,16 +10119,27 @@ function docFicha(r) {
       { table: { widths: ["*"], body: [[{ stack: [{ text: limpaPDF(k.nome), bold: true, fontSize: fs + 4.5, color: "#fff", alignment: "center" }, ...(k.sub ? [{ text: limpaPDF(k.sub), fontSize: fs, color: "#fff", alignment: "center", italics: true }] : [])], fillColor: cor.b, margin: [4, 3, 4, 3] }]] }, layout: { hLineWidth: () => 0, vLineWidth: () => 0 }, margin: [0, 0, 0, 4] },
       ...k.topicos.map(t => caixa(t, cor))] }; };
     let corpo;
-    if (n === 1) { // tema único: os tópicos viram uma grade de 3 colunas
+    if (f.modelo === "processo" && n >= 2) { // etapas em ordem, com seta entre uma e outra
+      const seta = cor => ({ width: 9, margin: [0, 14, 0, 0], canvas: [{ type: "polyline", closePath: true, color: cor, points: [{ x: 0, y: 0 }, { x: 8, y: 6 }, { x: 0, y: 12 }] }] }), cols = [];
+      f.colunas.forEach((k, j) => {
+        const cor = FICHA_CORES[j % 4]; if (j) cols.push(seta(FICHA_CORES[(j - 1) % 4].b));
+        cols.push({ width: "*", stack: [{ table: { widths: ["*"], body: [[{ stack: [{ text: (L("ETAPA ", "ETAPA ") + (j + 1)), fontSize: fs - .5, bold: true, color: "#fff", characterSpacing: 1, alignment: "center" }, { text: limpaPDF(k.nome), bold: true, fontSize: fs + 3.5, color: "#fff", alignment: "center" }, ...(k.sub ? [{ text: limpaPDF(k.sub), fontSize: fs, color: "#fff", alignment: "center", italics: true }] : [])], fillColor: cor.b, margin: [4, 3, 4, 3] }]] }, layout: "noBorders", margin: [0, 0, 0, 3] }, ...k.topicos.map(t => caixa(t, cor))] });
+      });
+      corpo = [{ columns: cols, columnGap: 4 }];
+    } else if (f.modelo === "conceitos" && n >= 2) { // blocos temáticos em cartões (2 por linha), com faixa de cor do lado
+      const cartao = (k, j) => { const cor = FICHA_CORES[j % 4]; return { table: { widths: [4, "*"], body: [[{ text: "", fillColor: cor.b }, { stack: [{ text: limpaPDF(k.nome), bold: true, fontSize: fs + 3, color: cor.b }, ...(k.sub ? [{ text: limpaPDF(k.sub), italics: true, fontSize: fs, color: "#556", margin: [0, 0, 0, 2] }] : []), ...k.topicos.map(t => ({ stack: [{ columns: [iconeFicha(t.titulo, cor.b), { text: limpaPDF(t.titulo), bold: true, fontSize: fs + .4 }] }, { ul: t.itens.map(limpaPDF), fontSize: fs, markerColor: cor.b, margin: [2, 1, 0, 2] }] }))], fillColor: cor.f, margin: [6, 4, 6, 4] }]] }, layout: "noBorders", margin: [0, 0, 0, 6] }; };
+      const linhas = []; for (let j = 0; j < n; j += 2) linhas.push({ columns: [{ width: "*", stack: [cartao(f.colunas[j], j)] }, { width: "*", stack: f.colunas[j + 1] ? [cartao(f.colunas[j + 1], j + 1)] : [] }], columnGap: 6 });
+      corpo = linhas;
+    } else if (n === 1) { // tema único: os tópicos viram uma grade de 3 colunas
       const k = f.colunas[0], cor = FICHA_CORES[0], grupos = [[], [], []]; k.topicos.forEach((t, j) => grupos[j % 3].push(caixa(t, FICHA_CORES[j % 4])));
       corpo = [{ table: { widths: ["*"], body: [[{ text: limpaPDF(k.nome) + (k.sub ? " — " + limpaPDF(k.sub) : ""), bold: true, color: "#fff", fontSize: fs + 3, fillColor: cor.b, margin: [6, 3, 6, 3] }]] }, layout: "noBorders", margin: [0, 0, 0, 4] }, { columns: grupos.map(g => ({ width: "*", stack: g })), columnGap: 6 }];
     } else corpo = [{ columns: f.colunas.map(coluna), columnGap: 6 }];
-    const tab = f.tabela?.cabecalho?.length > 1 && f.tabela.linhas?.length ? { width: "*", stack: [{ text: L("Quadro comparativo", "Cuadro comparativo"), bold: true, color: "#16324f", fontSize: fs + 2, margin: [0, 0, 0, 2] },
+    const tab = f.tabela?.cabecalho?.length > 1 && f.tabela.linhas?.length ? { width: "*", stack: [{ text: L("Quadro comparativo", "Cuadro comparativo"), bold: true, color: topo, fontSize: fs + 2, margin: [0, 0, 0, 2] },
       { table: { headerRows: 1, widths: f.tabela.cabecalho.map((_, j) => j ? "*" : "auto"), body: [f.tabela.cabecalho.map(h => ({ text: limpaPDF(h), bold: true, color: "#fff", fontSize: fs })), ...f.tabela.linhas.map(l => f.tabela.cabecalho.map((_, j) => ({ text: limpaPDF(l[j] || ""), fontSize: fs, bold: !j })))] },
-        layout: { hLineWidth: () => .4, vLineWidth: () => .4, hLineColor: () => "#b9c5d3", vLineColor: () => "#b9c5d3", fillColor: x => x === 0 ? "#16324f" : x % 2 ? "#f4f7fb" : null, paddingLeft: () => 3, paddingRight: () => 3, paddingTop: () => 1.5, paddingBottom: () => 1.5 } }] } : null;
+        layout: { hLineWidth: () => .4, vLineWidth: () => .4, hLineColor: () => "#b9c5d3", vLineColor: () => "#b9c5d3", fillColor: x => x === 0 ? topo : x % 2 ? "#f4f7fb" : null, paddingLeft: () => 3, paddingRight: () => 3, paddingTop: () => 1.5, paddingBottom: () => 1.5 } }] } : null;
     const pontos = f.pontos.length ? { width: tab ? 250 : "*", table: { widths: ["*"], body: [[{ stack: [{ text: L("Pontos-chave para a prova", "Puntos clave para el examen"), bold: true, color: "#9a5b00", fontSize: fs + 2, margin: [0, 0, 0, 2] }, { ul: f.pontos.map(limpaPDF), fontSize: fs, markerColor: "#e0a100" }], fillColor: "#fff7e0", margin: [6, 4, 6, 4] }]] }, layout: { hLineWidth: () => .8, vLineWidth: () => .8, hLineColor: () => "#f0c860", vLineColor: () => "#f0c860" } } : null;
     paginas.push({ ...(i ? { pageBreak: "before" } : {}), stack: [
-      { table: { widths: ["*"], body: [[{ stack: [{ text: limpaPDF(f.titulo).toUpperCase(), bold: true, fontSize: 19, color: "#fff", alignment: "center", characterSpacing: .5 }, ...(f.subtitulo ? [{ text: limpaPDF(f.subtitulo), fontSize: 9, color: "#dfe8f3", alignment: "center" }] : [])], fillColor: "#16324f", margin: [8, 5, 8, 5] }]] }, layout: "noBorders", margin: [0, 0, 0, 6] },
+      { table: { widths: ["*"], body: [[{ stack: [{ text: limpaPDF(f.titulo).toUpperCase(), bold: true, fontSize: 19, color: "#fff", alignment: "center", characterSpacing: .5 }, ...(f.subtitulo ? [{ text: limpaPDF(f.subtitulo), fontSize: 9, color: "#dfe8f3", alignment: "center" }] : [])], fillColor: topo, margin: [8, 5, 8, 5] }]] }, layout: "noBorders", margin: [0, 0, 0, 6] },
       ...corpo,
       ...(tab || pontos ? [{ columns: [tab, pontos].filter(Boolean), columnGap: 8, margin: [0, 4, 0, 0] }] : [])
     ] });
@@ -10167,12 +10211,12 @@ async function gerarResumoPDF() {
     for (const s of lido.secoes) {
       const partes = [], fs = [];
       for (const p of s.partes) {
-        if (p.md !== undefined) { partes.push({ md: p.md }); continue; }
+        if (p.fig === undefined) { partes.push(p); continue; }
         if (!figs[p.fig] || usadas.has(p.fig) || fs.length >= 1 || usadas.size >= 6 + 4 * (lidos.length - 1)) continue; // poucas imagens: só onde complementam
         usadas.add(p.fig);
         try { const f = figuraFinal(figs[p.fig], p), id = "fig-" + uid(); await origTx("readwrite", st => st.put({ id, data: f.data })); delete f.data; fs.push({ id, ...f }); partes.push({ fig: id }); } catch (e) { console.warn("figura não guardada:", e); }
       }
-      res.secoes.push({ titulo: s.titulo, partes, figs: fs });
+      res.secoes.push({ titulo: s.titulo, sub: s.sub || "", partes, figs: fs });
     }
     if (lido.fim) { origTx("readwrite", s => s.delete("rpc-" + c.id)).catch(() => {}); gastar(); cotaPDF("pronto", "guia").catch(() => {}); } // resumo cortado pela IA não gasta o PDF do dia
     const cad = S.cadernos.find(x => x.id === c.id) || c; (cad.resumosPdf ||= []).unshift(res); cad.resumosPdf = cad.resumosPdf.slice(0, 12); await salvar(cad);
@@ -10237,37 +10281,121 @@ function blocosPDF(tokens, es) {
     return t.tokens ? blocosPDF(t.tokens, es) : [{ text: limpaPDF(t.text || t.raw) }];
   });
 }
+/* ---------- Guia completo no estilo "direto ao grano": unidade numerada, ficha de dados em cartões, subtítulos com bolinha,
+   texto/tabela ao lado da figura, pegadinha, como reconhecer, etapas, cartões, caso clínico e autoavaliação ---------- */
+const GU = { tinta: "#1b1a3a", rosa: "#c8325f", roxo: "#5b3fa6", lilas: "#efeaf7", borda: "#dcdde6", cinza: "#5d6070", verde: "#1f7a4d", verdeF: "#e3f2ea", opc: "#f4f2fa", opcB: "#e2def0" };
+const GU_LARG = 511; // largura útil do A4 com margem 42
+const guInl = t => linhaPDF(marked.Lexer.lexInline(String(t || "")));
+const guRotulo = (t, cor = GU.cinza) => ({ text: limpaPDF(t).toUpperCase(), fontSize: 7, bold: true, color: cor, characterSpacing: 1, margin: [0, 0, 0, 3] });
+function guCartao(stack, { fundo = null, borda = GU.borda, margin = [0, 0, 0, 0], pad = [9, 7, 9, 8] } = {}) {
+  return { margin, table: { widths: ["*"], body: [[{ stack, margin: pad, fillColor: fundo }]] }, layout: { hLineWidth: () => .8, vLineWidth: () => .8, hLineColor: () => borda, vLineColor: () => borda, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 } };
+}
+// cartões em grade (n por linha)
+function guGrade(cartoes, n, gap = 8) {
+  const linhas = [];
+  for (let i = 0; i < cartoes.length; i += n) {
+    const cols = cartoes.slice(i, i + n).map(c => ({ width: "*", stack: [c] }));
+    while (cols.length < n) cols.push({ width: "*", text: "" });
+    linhas.push({ columns: cols, columnGap: gap, margin: [0, 0, 0, gap], unbreakable: true });
+  }
+  return { stack: linhas, margin: [0, 2, 0, 6] };
+}
+const GU_QUADROS = { TRAMPA: ["#fdf0e4", "#f6dcc2", "#b5651d", "Pegadinha", "Trampa"], RECONHECER: ["#f3effb", "#ddd3f3", GU.roxo, "Como reconhecer", "Cómo reconocerlo"], CLAVE: ["#eef3fb", "#d5e0f3", "#2c5aa0", "Conceito-chave", "Concepto clave"], MACETE: ["#e9f5ee", "#cbe7d6", GU.verde, "Para lembrar", "Para recordar"] };
+function guQuadro(corpo, tipo, es) {
+  const [fundo, borda, cor, pt, e] = GU_QUADROS[tipo] || GU_QUADROS.CLAVE;
+  return guCartao([guRotulo(es ? e : pt, cor), ...corpo], { fundo, borda, margin: [0, 4, 0, 8], pad: [11, 8, 11, 9] });
+}
+// Markdown → blocos, com o visual do guia
+function guBlocos(tokens, es) {
+  return (tokens || []).flatMap(t => {
+    if (t.type === "space" || t.type === "html" || t.type === "hr") return [];
+    if (t.type === "heading") { const tam = t.depth <= 3 ? 14 : 12; return [{ columns: [{ width: 13, canvas: [{ type: "ellipse", x: 4, y: tam * .62, r1: 3.6, r2: 3.6, color: GU.rosa }] }, { width: "*", text: linhaPDF(t.tokens), fontSize: tam, bold: true, color: GU.tinta }], margin: [0, 10, 0, 5], headlineLevel: 2 }]; }
+    if (t.type === "paragraph") return [{ text: linhaPDF(t.tokens), margin: [0, 1, 0, 5] }];
+    if (t.type === "text") return [{ text: t.tokens ? linhaPDF(t.tokens) : limpaPDF(t.text) }];
+    if (t.type === "list") { const it = t.items.map(i => ({ stack: guBlocos(i.tokens, es), margin: [0, 0, 0, 2] })); return [t.ordered ? { ol: it, start: +t.start || 1, margin: [0, 1, 0, 6] } : { ul: it, markerColor: GU.roxo, margin: [0, 1, 0, 6] }]; }
+    if (t.type === "blockquote") {
+      const m = String(t.text || "").match(/^\s*\[!\s*([\p{L}]+)\s*\]\s*/u), k = m ? normRP(m[1]).toUpperCase() : "";
+      const tipo = /^(TRAMPA|ATEN|PEGAD|ERRO|CUIDADO)/.test(k) ? "TRAMPA" : /^(RECONH|RECONOC|COMO)/.test(k) ? "RECONHECER" : /^(MACETE|RECORD|LEMBR|TIP)/.test(k) ? "MACETE" : "CLAVE";
+      return [guQuadro(guBlocos(marked.lexer(m ? t.text.slice(m[0].length) : t.text), es), tipo, es)];
+    }
+    if (t.type === "table") {
+      const n = t.header.length; if (!n) return [];
+      const cel = (x, h) => h ? { text: linhaPDF(x?.tokens).map(p => ({ ...p, text: String(p.text).toUpperCase() })), bold: true, color: GU.cinza, fontSize: 7.5, characterSpacing: .6, fillColor: GU.lilas } : { text: linhaPDF(x?.tokens) };
+      return [{ margin: [0, 3, 0, 9], fontSize: n > 4 ? 8 : 9.5, table: { headerRows: 1, dontBreakRows: true, widths: Array(n).fill("*"), body: [t.header.map(x => cel(x, true)), ...t.rows.map(r => Array.from({ length: n }, (_, i) => cel(r[i])))] },
+        layout: { hLineWidth: (i, nd) => i === 0 || i === nd.table.body.length ? .8 : .5, vLineWidth: (i, nd) => i === 0 || i === nd.table.widths.length ? .8 : 0, hLineColor: () => GU.borda, vLineColor: () => GU.borda, paddingLeft: () => 8, paddingRight: () => 8, paddingTop: () => 6, paddingBottom: () => 6 } }];
+    }
+    return t.tokens ? guBlocos(t.tokens, es) : [{ text: limpaPDF(t.text || t.raw) }];
+  });
+}
+function guFigura(f, d, larg) {
+  return guCartao([{ image: d, fit: [larg - 18, f.w / f.h > 1.4 ? 170 : 200], alignment: "center", margin: [0, 0, 0, 5] }, { text: limpaPDF(f.legenda), fontSize: 8.5, color: GU.cinza }], { margin: [0, 2, 0, 8] });
+}
+function guCaso(c, es) {
+  return { unbreakable: true, ...guCartao([
+    { columns: [{ width: "auto", table: { body: [[{ text: "CASO CLÍNICO", fontSize: 7.5, bold: true, color: "#fff", characterSpacing: 1, fillColor: GU.rosa, margin: [5, 2, 5, 2] }]] }, layout: "noBorders" }, { width: "*", text: guInl(c.q), bold: true, fontSize: 9.5, color: GU.tinta }], columnGap: 9 },
+    ...(c.pede ? [{ text: guInl(c.pede), fontSize: 9.5, margin: [0, 7, 0, 0] }] : []),
+    { canvas: [{ type: "line", x1: 0, y1: 0, x2: GU_LARG - 20, y2: 0, lineWidth: .6, dash: { length: 2, space: 2 }, lineColor: "#c9cbd6" }], margin: [0, 8, 0, 6] },
+    { text: [{ text: es ? "Respuesta: " : "Resposta: ", bold: true, color: GU.verde }, ...guInl(c.r)], fontSize: 9.5 }
+  ], { margin: [0, 6, 0, 10], pad: [10, 9, 10, 10] }) };
+}
 async function docResumo(r, questoes = []) {
   const es = r.es, L = (pt, e) => es ? e : pt, corpo = [];
+  const figDados = async (s, p) => { const f = (s.figs || []).find(x => x.id === p.fig); let d = null; try { d = f && (await origTx("readonly", st => st.get(f.id)))?.data; } catch {} return d ? [f, d] : null; };
   for (const [i, s] of r.secoes.entries()) {
-    corpo.push({ text: `${i + 1}. ${limpaPDF(s.titulo)}`, style: "h1", tocItem: true, pageBreak: "before" });
-    for (const p of s.partes || []) {
-      if (p.md !== undefined) { corpo.push(...blocosPDF(marked.lexer(p.md), es)); continue; }
-      const f = (s.figs || []).find(x => x.id === p.fig); let d = null;
-      try { d = f && (await origTx("readonly", st => st.get(f.id)))?.data; } catch {}
-      if (!d) continue;
-      corpo.push({ unbreakable: true, margin: [0, 5, 0, 8], stack: [{ image: d, fit: [f.w / f.h > 1.6 ? 470 : 400, 300], alignment: "center" }, { text: `${limpaPDF(f.legenda)} (${limpaPDF(f.fonte)})`, alignment: "center", fontSize: 8, color: "#556", margin: [0, 3, 0, 0] }] });
+    corpo.push({ ...(i ? { pageBreak: "before" } : {}), margin: [0, i ? 0 : 14, 0, 10], columns: [
+      { width: 24, table: { widths: [24], body: [[{ text: String(i + 1), color: "#fff", bold: true, fontSize: 12, alignment: "center", fillColor: GU.roxo, margin: [0, 4, 0, 4] }]] }, layout: "noBorders" },
+      { width: "*", text: [{ text: limpaPDF(s.titulo), fontSize: 21, bold: true, color: GU.tinta }, ...(s.sub ? [{ text: "   " + limpaPDF(s.sub), fontSize: 10, color: GU.cinza }] : [])], margin: [0, 1, 0, 0] }], columnGap: 10 });
+    const P = s.partes || [];
+    for (let k = 0; k < P.length; k++) {
+      const p = P[k];
+      if (p.dados?.length) { corpo.push(guGrade(p.dados.slice(0, 8).map(([a, b]) => guCartao([guRotulo(a), { text: guInl(b), bold: true, fontSize: 9.5, color: GU.tinta }])), 4)); continue; }
+      if (p.passos?.length) { corpo.push(guGrade(p.passos.slice(0, 8).map(([a, b], j) => guCartao([{ text: String(j + 1), color: GU.roxo, bold: true, fontSize: 8, margin: [0, 0, 0, 3] }, { text: [{ text: limpaPDF(a), bold: true }, ...(b ? [{ text: ": " }, ...guInl(b)] : [])], fontSize: 9.5 }])), 4 > p.passos.length ? p.passos.length : p.passos.length === 4 ? 2 : 3)); continue; }
+      if (p.cartoes?.length) { corpo.push(guGrade(p.cartoes.slice(0, 9).map(([a, b]) => guCartao([{ text: limpaPDF(a), bold: true, fontSize: 11, color: GU.tinta, margin: [0, 0, 0, 4] }, { text: guInl(b), fontSize: 9 }])), p.cartoes.length === 4 ? 2 : 3)); continue; }
+      if (p.caso) { corpo.push(guCaso(p.caso, es)); continue; }
+      if (p.md !== undefined) {
+        const toks = marked.lexer(p.md), prox = P[k + 1], fig = prox?.fig !== undefined ? await figDados(s, prox) : null;
+        if (!fig) { corpo.push(...guBlocos(toks, es)); continue; }
+        // texto (a partir do último subtítulo) à esquerda e a figura à direita, como no modelo
+        let h = -1; toks.forEach((t, j) => { if (t.type === "heading") h = j; });
+        const antes = h >= 0 ? toks.slice(0, h + 1) : [], lado = toks.slice(h + 1).filter(t => t.type !== "space");
+        corpo.push(...guBlocos(antes, es));
+        if (lado.length) corpo.push({ columns: [{ width: "54%", stack: guBlocos(lado, es), fontSize: 9.5 }, { width: "*", stack: [guFigura(fig[0], fig[1], GU_LARG * .46 - 14)] }], columnGap: 14, margin: [0, 0, 0, 4] });
+        else corpo.push({ columns: [{ width: "15%", text: "" }, { width: "*", stack: [guFigura(fig[0], fig[1], GU_LARG * .7)] }, { width: "15%", text: "" }] });
+        k++; continue;
+      }
+      if (p.fig !== undefined) {
+        const a = await figDados(s, p); if (!a) continue;
+        const b = P[k + 1]?.fig !== undefined ? await figDados(s, P[k + 1]) : null;
+        if (b) { corpo.push({ columns: [{ width: "*", stack: [guFigura(a[0], a[1], GU_LARG / 2 - 7)] }, { width: "*", stack: [guFigura(b[0], b[1], GU_LARG / 2 - 7)] }], columnGap: 14 }); k++; }
+        else corpo.push({ columns: [{ width: "15%", text: "" }, { width: "*", stack: [guFigura(a[0], a[1], GU_LARG * .7)] }, { width: "15%", text: "" }] });
+      }
     }
   }
   if (questoes.length) {
-    corpo.push({ text: L("Simulado", "Simulacro"), style: "h1", tocItem: true, pageBreak: "before" });
-    questoes.forEach((q, i) => corpo.push({ unbreakable: true, margin: [0, 0, 0, 9], stack: [{ text: `${i + 1}. ${limpaPDF(q.e)}`, bold: true, margin: [0, 0, 0, 2] }, ...q.a.map((a, k) => ({ text: `${"abcde"[k]}) ${limpaPDF(a)}`, margin: [10, 0, 0, 1] }))] }));
-    corpo.push({ text: L("Gabarito comentado", "Respuestas comentadas"), style: "h1", tocItem: true, pageBreak: "before" },
-      { table: { headerRows: 1, dontBreakRows: true, widths: [26, 34, "*"], body: [["N.º", L("Resp.", "Resp."), L("Por quê", "Por qué")].map(t => ({ text: t, bold: true, color: "#fff" })), ...questoes.map((q, i) => [String(i + 1), { text: "abcde"[q.c], bold: true }, limpaPDF(q.x || q.a[q.c])])] }, layout: TAB_RP });
+    corpo.push({ text: L("Autoavaliação", "Autoevaluación"), fontSize: 24, bold: true, color: GU.tinta, pageBreak: "before" },
+      { text: L(`${questoes.length} perguntas do seu caderno, no estilo da prova. A alternativa certa está em verde.`, `${questoes.length} preguntas de tu cuaderno, con el estilo del examen. La opción correcta está en verde.`), fontSize: 9.5, color: GU.cinza, margin: [0, 2, 0, 12] });
+    questoes.forEach((q, i) => {
+      const op = (a, j) => ({ table: { widths: ["*"], body: [[{ text: `${"ABCDE"[j]}) ${limpaPDF(a)}`, fontSize: 9, bold: j === q.c, fillColor: j === q.c ? GU.verdeF : GU.opc, margin: [7, 5, 7, 5] }]] }, layout: { hLineWidth: () => .8, vLineWidth: () => .8, hLineColor: () => j === q.c ? GU.verde : GU.opcB, vLineColor: () => j === q.c ? GU.verde : GU.opcB, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 } });
+      const linhas = []; for (let j = 0; j < q.a.length; j += 2) linhas.push({ columns: [{ width: "*", stack: [op(q.a[j], j)] }, { width: "*", stack: q.a[j + 1] !== undefined ? [op(q.a[j + 1], j + 1)] : [] }], columnGap: 7, margin: [0, 0, 0, 6] });
+      corpo.push({ unbreakable: true, ...guCartao([
+        { text: [{ text: `${i + 1}.  `, color: GU.roxo, bold: true }, { text: limpaPDF(q.e), bold: true, color: GU.tinta }], fontSize: 11, margin: [0, 0, 0, 8] }, ...linhas,
+        { canvas: [{ type: "line", x1: 0, y1: 0, x2: GU_LARG - 20, y2: 0, lineWidth: .6, dash: { length: 2, space: 2 }, lineColor: "#c9cbd6" }], margin: [0, 3, 0, 6] },
+        { text: [{ text: `${L("Resposta", "Respuesta")}: ${"ABCDE"[q.c]}. `, bold: true }, { text: limpaPDF(q.x || q.a[q.c]), color: GU.cinza }], fontSize: 10 }
+      ], { margin: [0, 0, 0, 10], pad: [10, 10, 10, 10] }) });
+    });
   }
+  const palavras = limpaPDF(r.titulo).split(" "), ult = palavras.length > 1 ? palavras.pop() : "";
   return {
-    pageSize: "A4", pageMargins: [42, 42, 42, 46], info: { title: limpaPDF(r.titulo), creator: "Hipocampo Study" },
-    defaultStyle: { fontSize: 10.5, lineHeight: 1.18, color: "#1c2733" },
-    styles: { h1: { fontSize: 18, bold: true, color: COR_RP, margin: [0, 0, 0, 8] }, h2: { fontSize: 13, bold: true, color: COR_RP, margin: [0, 8, 0, 3] }, h3: { fontSize: 11, bold: true, margin: [0, 6, 0, 2] } },
-    footer: (p, n) => ({ columns: [{ text: "Hipocampo Study", color: "#889", fontSize: 8 }, { text: `${p} / ${n}`, alignment: "right", color: "#889", fontSize: 8 }], margin: [42, 14, 42, 0] }),
-      content: [
-      { text: limpaPDF(r.titulo), fontSize: 24, bold: true, color: COR_RP, margin: [0, 0, 0, 4] },
-      { text: r.guia ? L("Resumo feito seguindo a guia que você colou, com os seus materiais.", "Resumen hecho siguiendo la guía que pegaste, con tus materiales.") : L("Resumo feito com os seus materiais.", "Resumen hecho con tus materiales."), color: "#556", margin: [0, 0, 0, 10] },
-      { toc: { title: { text: L("Conteúdo", "Contenido"), style: "h2" }, numberStyle: { color: "#556" } } },
-      ...(r.minimo?.length ? [{ text: L("O mínimo para o dia da prova", "Lo mínimo para el día del examen"), style: "h2" }, quadroPDF([{ ul: r.minimo.map(limpaPDF) }], "", es)] : []),
-      ...(r.faltou?.length ? [quadroPDF([{ text: L("Não foi possível gerar: ", "No se pudo generar: ") + limpaPDF(r.faltou.join(", ")) }], "ATENCAO", es)] : []),
-      { text: L("Materiais usados", "Materiales usados"), style: "h2" }, { text: limpaPDF(r.fontes.slice(0, 40).join(" · ")), fontSize: 9, color: "#556" },
-      { text: L("Feito por IA: confira valores importantes no material da aula.", "Hecho por IA: verifica los valores importantes en el material de clase."), fontSize: 8.5, italics: true, color: "#556", margin: [0, 6, 0, 0] },
+    pageSize: "A4", pageMargins: [42, 40, 42, 46], info: { title: limpaPDF(r.titulo), creator: "Hipocampo Study" },
+    defaultStyle: { fontSize: 10, lineHeight: 1.2, color: "#26283a" },
+    footer: (p, n) => ({ columns: [{ text: "Hipocampo Study", color: "#9a9cab", fontSize: 7.5 }, { text: `${p} / ${n}`, alignment: "right", color: "#9a9cab", fontSize: 7.5 }], margin: [42, 16, 42, 0] }),
+    content: [
+      { text: limpaPDF(r.fontes.slice(0, 6).join(" · ")).toUpperCase().slice(0, 140), fontSize: 7.5, color: GU.cinza, characterSpacing: 1.2, margin: [0, 0, 0, 8] },
+      { text: [{ text: palavras.join(" ") + (ult ? " " : ""), color: GU.tinta }, { text: ult, color: GU.rosa }], fontSize: 30, bold: true, lineHeight: 1.05, margin: [0, 0, 0, 8] },
+      { text: r.guia ? L("Guia feito seguindo o que você colou, direto ao ponto: cada tema abre com a sua ficha de dados e segue com explicação, tabelas, figuras, pegadinhas e casos. No fim, autoavaliação.", "Guía hecha siguiendo lo que pegaste, directo al grano: cada tema abre con su ficha de datos y sigue con explicación, tablas, figuras, trampas y casos. Al final, autoevaluación.") : L("Direto ao ponto: cada tema abre com a sua ficha de dados e segue com explicação, tabelas, figuras, pegadinhas e casos. No fim, autoavaliação.", "Directo al grano: cada tema abre con su ficha de datos y sigue con explicación, tablas, figuras, trampas y casos. Al final, autoevaluación."), fontSize: 11, color: GU.cinza, margin: [0, 0, 0, 12] },
+      ...(r.minimo?.length ? [guCartao([guRotulo(L("O mínimo para o dia da prova", "Lo mínimo para el día del examen"), GU.rosa), { ul: r.minimo.map(x => ({ text: guInl(x) })), markerColor: GU.rosa, fontSize: 9.5 }], { fundo: "#fbf7fa", borda: "#f0dbe4", margin: [0, 0, 0, 8], pad: [11, 9, 11, 9] })] : []),
+      ...(r.faltou?.length ? [guQuadro([{ text: L("Não foi possível gerar: ", "No se pudo generar: ") + limpaPDF(r.faltou.join(", ")) }], "TRAMPA", es)] : []),
+      { text: L("Feito por IA com os seus materiais: confira valores importantes no material da aula.", "Hecho por IA con tus materiales: verifica los valores importantes en el material de clase."), fontSize: 8, italics: true, color: GU.cinza, margin: [0, 0, 0, 4] },
       ...corpo
     ]
   };
