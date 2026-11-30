@@ -6489,7 +6489,7 @@ $("#cfgProvider").addEventListener("change", mostrarProvedor);
 $("#provaAntigaIn").addEventListener("change", e => { const fs = [...e.target.files]; e.target.value = ""; lerProvasAntigas(fs); });
 $("#novoArquivo").addEventListener("change", e => { S.novo.arquivos.push(...e.target.files); e.target.value = ""; desenharNovo(); });
 // Atualização automática: abas abertas por muito tempo (comum no celular) pegam a versão nova do site
-const VERSAO_APP = "2026-11-29-2201";
+const VERSAO_APP = "2026-11-29-2211";
 let ultimaChecagem = Date.now();
 async function checarVersao() {
   if (Date.now() - ultimaChecagem < 60000 || !/^https?:/.test(location.protocol)) return;
@@ -9886,14 +9886,14 @@ const REGRAS_RP = `Regras do resumo:
 - Se dois documentos se contradizem, mostre os dois valores num quadro de atenção.
 - Escreva como um bom professor prepara o aluno para a prova: conceito, classificação, como reconhecer e aplicar, e o que costuma confundir. Frases curtas, subtítulos "###" e listas.
 - Toda classificação com pontos de corte, comparação, indicação ou permitido/proibido vira TABELA em Markdown (uma linha por faixa; nunca uma frase corrida com siglas). Escreva os diagnósticos por extenso.
-- Seja COMPLETO no que foi pedido: não deixe um item só com o nome; explique e dê os exemplos que o material traz. Se houver fórmula, resolva um exemplo passo a passo com números do material.
+- COBERTURA TOTAL: o guia substitui a leitura do material. Não pule, não descarte e não junte capítulos, unidades ou temas: cada um vira a SUA seção, na ordem do material, com o número ORIGINAL no rótulo ("@@SECAO título | Capítulo 25"); nunca renumere como 1, 2, 3. Dentro de cada seção, todo subtítulo do material aparece (mesmo que curto). Se o material for longo, seja mais conciso em cada item, mas não deixe nenhum de fora.\n- Seja COMPLETO no que foi pedido: não deixe um item só com o nome; explique e dê os exemplos que o material traz. Se houver fórmula, resolva um exemplo passo a passo com números do material.
 - Estilo direto ao ponto: frases curtas, negrito só no que cai na prova, nada de introdução longa. Os exemplos do formato são só de organização: o conteúdo vem SEMPRE do material desta matéria.\n- Quadros (linha começando com ">", no máximo 3 por seção): "> [!TRAMPA] ..." pegadinha ou erro comum, "> [!RECONHECER] ..." como reconhecer, "> [!CLAVE] ..." conceito central.
 - Sem HTML, sem emojis, sem LaTeX, sem referências de arquivo ou página, sem dizer "segundo o material".`;
 const FORMATO_RP = `Responda SOMENTE neste formato, com cada marca no começo de uma linha:
 @@TITULO título curto e específico do assunto
 @@MINIMO
 - de 5 a 8 frases curtas com o mínimo para o dia da prova
-@@SECAO nome do tema | rótulo curto opcional (ex.: "Unidade 3", "Capítulo 2"; deixe vazio se não houver)
+@@SECAO nome do tema | rótulo com o número ORIGINAL do material (ex.: "Capítulo 25", "Unidade III", "Tema 4"; deixe vazio se o material não numerar)
 @@DADOS
 RÓTULO: valor
 (de 4 a 8 linhas: a "ficha" do tema com os dados que mais caem na prova. Rótulo de 1 a 3 palavras, valor de 1 a 6 palavras. Escolha rótulos próprios DESTE tema e DESTA matéria: fisiologia → Onde ocorre, Função, Valor normal, Regulação; farmacologia → Classe, Mecanismo, Indicação, Efeito adverso; anatomia → Localização, Irrigação, Inervação; microbiologia → Gram, Catalase, Fator de virulência; história → Período, Causa, Consequência. Nunca use rótulos de outra matéria.)
@@ -9911,17 +9911,19 @@ Conceito: definição curta
 > [!RECONHECER] como reconhecer na questão, no desenho, no exame ou no laboratório
 > [!CLAVE] o conceito central
 @@CASO situação curta (caso clínico, se for da saúde; senão, situação prática) | o que se pergunta | resposta com o porquê
+@@PEDIDO nome curto do pedido | o conteúdo pedido (só quando o estudante pedir algo a mais em cada tema, como explicação oral, macete, resumo em poucas linhas ou perguntas da professora; aí, no fim de TODA seção, um @@PEDIDO para cada pedido)
 @@SECAO ...
 @@FIM
 Em cada seção: comece com @@DADOS, use subtítulos ###, tabela quando houver comparação, 1 ou 2 quadros [!TRAMPA]/[!RECONHECER], @@PASSOS ou @@CARTOES quando fizer sentido e termine com 1 @@CASO quando o tema permitir.
 Com vários temas, as duas últimas seções podem ser "Quadros comparativos" (tabelas que comparam os temas entre si) e "Pegadinhas que mais caem" (lista).
-(de 3 a 12 seções; termine sempre com @@FIM)`;
+(uma seção para CADA capítulo, unidade ou tema do material, todos, na ordem original e sem limite de seções; se o material não tiver capítulos, de 3 a 12 seções. Termine sempre com @@FIM)`;
 function lerMarcasRP(t) {
   const r = { titulo: "", minimo: [], secoes: [], fim: false }; let onde = "", s = null;
   const md = l => { const u = s.partes.at(-1); if (u && u.md !== undefined) u.md += l + "\n"; else s.partes.push({ md: l + "\n" }); };
   for (const l of String(t || "").split(/\r?\n/)) {
-    const m = l.match(/^\s*(?:[*#`]+\s*)?@@\s*(TITULO|MINIMO|SECAO|FIG|FIM|DADOS|PASSOS|CARTOES|CASO)\b[:\s]*(.*)$/i);
+    const m = l.match(/^\s*(?:[*#`]+\s*)?@@\s*(TITULO|MINIMO|SECAO|FIG|FIM|DADOS|PASSOS|CARTOES|CASO|ORAL|PEDIDO)\b[:\s]*(.*)$/i);
     if (!m) {
+      if (s && onde === "oral") { const x = l.trim(); if (x && !/^[#|>]/.test(x)) { s.partes.at(-1).oral += " " + semEmojiTexto(x); continue; } onde = "sec"; if (!x) continue; }
       if (onde === "min") { const x = l.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").replace(/\*\*/g, "").trim(); if (x) r.minimo.push(semEmojiTexto(x)); }
       else if (s && /^(dados|passos|cartoes)$/.test(onde)) {
         const x = l.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").trim(); if (!x) continue;
@@ -9939,14 +9941,40 @@ function lerMarcasRP(t) {
     else if (k === "SECAO") { const [ti, sub] = v.split("|"); onde = "sec"; s = { titulo: semEmojiTexto((ti || "").replace(/[*#]/g, "").replace(/^\d+[.)]\s*/, "")), sub: semEmojiTexto((sub || "").replace(/[*#"]/g, "").trim()), partes: [] }; r.secoes.push(s); }
     else if (!s) continue;
     else if (k === "DADOS" || k === "PASSOS" || k === "CARTOES") { onde = k.toLowerCase(); s.partes.push({ [onde]: [] }); }
+    else if (k === "ORAL" || k === "PEDIDO") { onde = "oral"; const i = v.indexOf("|"), rot = k === "ORAL" ? "" : i > 0 ? v.slice(0, i).trim() : ""; s.partes.push({ oral: semEmojiTexto(i > 0 && k === "PEDIDO" ? v.slice(i + 1) : v), rotulo: semEmojiTexto(rot.replace(/[*#"]/g, "")).slice(0, 60) }); }
     else if (k === "CASO") { onde = "sec"; const p = v.split("|").map(x => semEmojiTexto(x.trim())); if (p.length >= 2 && p[0] && p.at(-1)) s.partes.push({ caso: { q: p[0], pede: p.length > 2 ? p[1] : "", r: p.at(-1) } }); }
     else { onde = "sec"; const p = v.split("|"), n = parseInt((p[0].match(/\d+/) || [])[0]); if (Number.isInteger(n)) s.partes.push({ fig: n, legenda: semEmojiTexto((p[1] || "").trim()), caixa: ((p[2] || "").match(/\d+(?:\.\d+)?/g) || []).map(Number) }); }
   }
   for (const x of r.secoes) x.partes = x.partes.filter(p => !(p.dados || p.passos || p.cartoes) || (p.dados || p.passos || p.cartoes).length);
-  r.secoes = r.secoes.filter(x => x.titulo && x.partes.some(p => p.md?.trim() || p.dados || p.passos || p.cartoes || p.caso));
+  r.secoes = r.secoes.filter(x => x.titulo && x.partes.some(p => p.md?.trim() || p.dados || p.passos || p.cartoes || p.caso || p.oral));
   r.minimo = r.minimo.slice(0, 8);
   return r;
 }
+// "Capítulo 25 – Título", "Unidad III: ...", "Tema 4 - ...", "Aula 2", "48 – Título", "59. Título", "48 Título"… (qualquer matéria)
+const RE_CAP = /^\s*(?:#+\s*)?(cap[ií]tulos?|cap\.|chapter|unidad|unidade|unit|tema|aula|lecci[oó]n|li[cç][aã]o|m[oó]dulo|bloque|bloco)\s*[-–—:.]?\s*(\d{1,3}|[IVXLC]{1,6})\b\s*[-–—:.]?\s*(.{0,120})$/iu;
+const RE_CAP_NUM = /^\s*(?:#+\s*)?(\d{1,3})\s*([-–—.)]?)\s+(\p{Lu}[^\n]{8,118})$/u;
+function capitulosDe(texto) {
+  const out = [], vistos = new Set(), linhas = String(texto || "").split(/\n/), lista = {};
+  linhas.forEach((l, i) => {
+    const d = l.match(/^\s*(\d{1,2})[.)]\s/); if (d) lista[+d[1]] = i; // itens de lista numerada (1. 2. 3.)
+    let tipo = "Capítulo", num = "", titulo = "";
+    const m = l.match(RE_CAP);
+    if (m) { tipo = /^cap/i.test(m[1]) ? "Capítulo" : m[1]; num = m[2]; titulo = m[3]; }
+    else {
+      const b = l.match(RE_CAP_NUM); if (!b) return;
+      const n = +b[1], sep = b[2], palavras = b[3].trim().split(/\s+/).length;
+      // número solto só é capítulo se tem traço, ou se tem 2+ dígitos, título de verdade e não continua uma lista (9. → 10.)
+      if (!/[-–—]/.test(sep) && (n < 10 || palavras < 3 || /\d\s*(%|mm|ml|mg|kg|g|l|°)\b/i.test(b[3]) || (lista[n - 1] !== undefined && i - lista[n - 1] < 80))) return;
+      num = b[1]; titulo = b[3];
+    }
+    titulo = String(titulo || "").replace(/\s+/g, " ").trim();
+    const rot = tipo[0].toUpperCase() + tipo.slice(1).toLowerCase() + " " + num.toUpperCase(), k = normRP(rot);
+    if (vistos.has(k)) return; vistos.add(k);
+    out.push({ rot, num: num.toUpperCase(), titulo });
+  });
+  return out.length >= 2 ? out : []; // um título solto não é estrutura
+}
+const capDaSecao = s => { const m = `${s.sub || ""} ${s.titulo || ""}`.match(/(?:cap[ií]tulos?|cap\.|chapter|unidad|unidade|unit|tema|aula|lecci[oó]n|li[cç][aã]o|m[oó]dulo|bloque|bloco)\s*[-–—:.]?\s*(\d{1,3}|[IVXLC]{1,6})\b/i); return m ? m[1].toUpperCase() : ""; };
 function figuraFinal(f, p) {
   let cv = f.cv; const b = p.caixa.map(v => Math.max(0, Math.min(1000, v)) / 1000), k = .02;
   // margem em volta do recorte, para não cortar rótulos; recorte estranho (muito pequeno) é ignorado
@@ -9961,7 +9989,7 @@ async function pedirRP(system, content) {
   try { return { texto: await chamarGemini(cfg(), { system, messages: [{ role: "user", content }], maxTokens: 24000, fundo: true, ferr: "pdf", modelos: MODELOS_GEMINI.slice(0, 1), aoParcial: t => parcial = t }) }; }
   catch (e) { return { texto: parcial, erro: e }; }
 }
-const RP_LOTE = 90000, RP_LOTES = 3; let RP_ESPERA = 6000;
+const RP_LOTE = 50000, RP_LOTES = 5; let RP_ESPERA = 6000;
 const hashRP = t => { let a = 5381, b = 52711; for (let i = 0; i < t.length; i++) { const k = t.charCodeAt(i); a = (a * 33 ^ k) >>> 0; b = (b * 31 + k) >>> 0; } return a.toString(36) + b.toString(36) + t.length.toString(36); };
 /* ================= Ficha visual: 1 página por tema, colunas coloridas, quadro comparativo e pontos-chave =================
    1 pedido à IA (só o conteúdo, em JSON); o próprio app desenha a ficha no PDF. */
@@ -10076,7 +10104,7 @@ async function gerarFicha(c) {
         try {
           texto = await chamarGemini(cfg(), {
             system: [{ type: "text", text: SYS_BASE + linhaIdioma(c) + "\n" + REGRAS_FICHA }, { type: "text", text: `<materiais>\n${gr.txt}\n</materiais>` }],
-            messages: [{ role: "user", content: `Monte as fichas visuais destes ${gr.n} ${gr.n === 1 ? "bloco de material" : "blocos de material"}, no formato com marcas @@: UMA ficha para CADA bloco (cada um começa com "### nome"; partes do mesmo material são blocos separados e cada uma tem a sua ficha, com o assunto daquela parte no título), na mesma ordem: ${gr.nomes.map(n => `"${n}"`).join(", ")}. Se um bloco tiver dois grandes temas bem diferentes, pode fazer 2 fichas para ele. Nunca junte dois blocos numa ficha só.${c.materia ? `\nMatéria do caderno: ${c.materia} (escolha colunas e tópicos próprios desta matéria).` : ""}${guia ? `\nGuia do estudante (siga só isto):\n<guia>\n${guia}\n</guia>` : ""}` }],
+            messages: [{ role: "user", content: `Monte as fichas visuais destes ${gr.n} ${gr.n === 1 ? "bloco de material" : "blocos de material"}, no formato com marcas @@: UMA ficha para CADA bloco (cada um começa com "### nome"; partes do mesmo material são blocos separados e cada uma tem a sua ficha, com o assunto daquela parte no título), na mesma ordem: ${gr.nomes.map(n => `"${n}"`).join(", ")}. Se um bloco tiver dois grandes temas bem diferentes, pode fazer 2 fichas para ele. Nunca junte dois blocos numa ficha só.${c.materia ? `\nMatéria do caderno: ${c.materia} (escolha colunas e tópicos próprios desta matéria).` : ""}${guia ? `\nTexto do estudante (se listar temas, siga só eles; se tiver pedidos de como fazer, cumpra todos):\n<guia>\n${guia}\n</guia>` : ""}` }],
             maxTokens: 16000, fundo: true, ferr: "pdf", modelos: MODELOS_GEMINI.slice(0, 1), aoParcial: t => texto = t
           });
         } catch (e) { if (!texto) throw e; } // caiu no meio: aproveita o que chegou
@@ -10175,13 +10203,14 @@ async function gerarResumoPDF() {
     const partes = partesDoMapa(ativos(c), guia, RP_LOTES, RP_LOTE), feitas = guardado?.chave === chave && guardado.n === partes.length ? guardado.partes : {}, lidos = [], faltaram = []; let erroRP = null;
     const guardar = () => origTx("readwrite", s => s.put({ id: "rpc-" + c.id, chave, n: partes.length, partes: feitas })).catch(() => {});
     for (const [k, texto] of partes.entries()) {
-      const nP = partes.length, lote = nP > 1 ? `\nEste é o LOTE ${k + 1} de ${nP} do material (os outros lotes são escritos à parte e juntados depois): ${guia ? "escreva só os itens da guia que aparecem NESTE lote, na ordem da guia, e não comente os que não aparecem" : "cubra tudo o que há NESTE lote"}; use o nome do assunto no título de cada seção.` : "";
+      const nP = partes.length, lote = nP > 1 ? `\nEste é o LOTE ${k + 1} de ${nP} do material (os outros lotes são escritos à parte e juntados depois): ${guia ? "se o texto do estudante lista temas, escreva só os que aparecem NESTE lote (sem comentar os outros); os PEDIDOS dele valem para todas as seções deste lote" : "cubra tudo o que há NESTE lote"}; use o nome do assunto no título de cada seção.` : "";
+      const caps = capitulosDe(texto), listaCaps = caps.length ? `\nCAPÍTULOS/UNIDADES DESTE ${nP > 1 ? "LOTE" : "MATERIAL"} (na ordem do material). Escreva UMA seção @@SECAO para CADA um, nesta ordem, sem juntar dois numa seção e sem pular nenhum; depois do "|" ponha o rótulo exato (ex.: "Capítulo 25"):\n${caps.map(c => `- ${c.titulo || "(sem título)"} | ${c.rot}`).join("\n")}` : "";
       let lido = feitas[k] ? lerMarcasRP(feitas[k]) : null;
       if (!lido?.fim) {
         status(nP > 1 ? TT(`Escrevendo o guia… parte ${k + 1} de ${nP}`, `Escribiendo la guía… parte ${k + 1} de ${nP}`) : TT("Escrevendo o guia… (pode levar 1 ou 2 minutos)", "Escribiendo la guía… (puede tardar 1 o 2 minutos)"));
         const system = [{ type: "text", text: SYS_BASE + linhaIdioma(c) + "\n" + REGRAS_RP + "\n" + FORMATO_RP }, { type: "text", text: `<materiais>\n${texto}\n</materiais>` }], content = [], meus = figs.map((f, i) => [f, i]).filter(([f]) => nP === 1 || texto.includes("### " + f.mat + "\n"));
         for (const [f, i] of meus) content.push({ type: "text", text: `[Figura ${i}] ${f.mat}, ${f.slide ? "slide" : "página"} ${f.pag}` }, { type: "image", source: { type: "base64", media_type: "image/jpeg", data: await canvasJPEG(reduzir(f.cv, 768), 768) } });
-        content.push({ type: "text", text: `Escreva um RESUMO DE ESTUDO completo para prova. ${guia ? `Siga ESTRITAMENTE esta guia do estudante: todos os itens, na mesma ordem, e nada fora dela.\n<guia>\n${guia}\n</guia>` : "Cubra TODOS os assuntos dos materiais, em ordem lógica: mecanismos, valores, classificações, causas e consequências. Não deixe assunto só citado."}${lote}${meus.length ? `\nFIGURAS: o guia é de TEXTO; imagem só COMPLEMENTA. Use "@@FIG" apenas quando o texto não se explica bem sozinho sem a imagem: estrutura ou parte do corpo (anatomia, localização), esquema de um mecanismo ou via, gráfico ou curva, tabela com valores. Nunca como enfeite, nunca para repetir o que o texto já diz, nunca slide de texto, lista ou tópicos. No máximo 1 por seção e no máximo ${Math.max(2, Math.min(6, Math.round(lido?.secoes?.length || 5)))} no guia todo; muitas seções não terão nenhuma. Coloque logo depois do parágrafo que ela complementa e escolha a que mostra o ponto mais importante. No recorte, pegue a figura inteira com os rótulos e o título dela. As quatro coordenadas vão de 0 a 1000 e recortam só a figura com seus rótulos (0,0,1000,1000 se já estiver recortada). Você também pode usar os valores que LÊ nas tabelas e gráficos das figuras.` : "\nNão use @@FIG."}` });
+        content.push({ type: "text", text: `Escreva um RESUMO DE ESTUDO completo para prova. ${guia ? `O estudante escreveu o texto abaixo. Ele pode ser (a) a lista do que cai na prova, (b) PEDIDOS de como fazer o guia (ex.: "explicação oral de cada capítulo", "mais exemplos", "casos clínicos", "em tópicos"), ou os dois. (a) Se listar temas, cubra todos eles, na ordem dele, e nada fora deles. (b) Os PEDIDOS são obrigatórios: cumpra cada um em TODAS as seções, do jeito pedido. Pedido de conteúdo a mais em cada tema vira "@@PEDIDO nome curto | conteúdo" no fim de cada seção; pedido de estilo (mais curto, mais exemplos, em tópicos) muda o próprio texto. Se o texto só tiver pedidos e nenhuma lista de temas, cubra todo o material.\n<guia>\n${guia}\n</guia>` : "Cubra TODOS os assuntos dos materiais, em ordem lógica: mecanismos, valores, classificações, causas e consequências. Não deixe assunto só citado."}${lote}${listaCaps}${meus.length ? `\nFIGURAS: o guia é de TEXTO; imagem só COMPLEMENTA. Use "@@FIG" apenas quando o texto não se explica bem sozinho sem a imagem: estrutura ou parte do corpo (anatomia, localização), esquema de um mecanismo ou via, gráfico ou curva, tabela com valores. Nunca como enfeite, nunca para repetir o que o texto já diz, nunca slide de texto, lista ou tópicos. No máximo 1 por seção e no máximo ${Math.max(2, Math.min(6, Math.round(lido?.secoes?.length || 5)))} no guia todo; muitas seções não terão nenhuma. Coloque logo depois do parágrafo que ela complementa e escolha a que mostra o ponto mais importante. No recorte, pegue a figura inteira com os rótulos e o título dela. As quatro coordenadas vão de 0 a 1000 e recortam só a figura com seus rótulos (0,0,1000,1000 se já estiver recortada). Você também pode usar os valores que LÊ nas tabelas e gráficos das figuras.` : "\nNão use @@FIG."}` });
         let r, txt = feitas[k] || ""; lido ||= lerMarcasRP("");
         try { if (!lido.secoes.length) { r = await pedirRP(system, content); txt = r.texto || ""; lido = lerMarcasRP(txt); if (r.erro) erroRP = r.erro; } } catch (e) { erroRP = e; if (e.cota && !k && !Object.keys(feitas).length) throw e; faltaram.push(k); continue; }
         if (!lido.fim) {
@@ -10196,9 +10225,24 @@ async function gerarResumoPDF() {
             if (r2.erro) erroRP = r2.erro;
           } catch (e) { erroRP = e; }
         }
+        // conferência: todo capítulo do lote precisa ter a sua seção; os que faltaram são pedidos de novo (1 pedido a mais)
+        if (caps.length && lido.fim && lido.secoes.length) {
+          const tem = new Set(lido.secoes.map(capDaSecao)), faltam = caps.filter(c => !tem.has(c.num));
+          if (faltam.length) {
+            status(TT(`Escrevendo os capítulos que faltaram (${faltam.length})…`, `Escribiendo los capítulos que faltaron (${faltam.length})…`));
+            try {
+              const r3 = await pedirRP(system, [...content, { type: "text", text: `Você já escreveu: ${[...tem].filter(Boolean).map(n => "capítulo " + n).join(", ") || "algumas seções"}. FALTARAM estes capítulos/unidades: ${faltam.map(c => c.rot + (c.titulo ? " (" + c.titulo + ")" : "")).join("; ")}. Escreva SOMENTE as seções deles agora, completas, no mesmo formato (cada uma com "@@SECAO título | rótulo"), na ordem, e termine com @@FIM. Não repita @@TITULO nem @@MINIMO.` }]);
+              const t3 = r3.texto || "", ini = t3.search(/@@\s*SECAO/i), extra = ini < 0 ? "" : t3.slice(ini).replace(/@@\s*FIM[\s\S]*$/i, "");
+              const l3 = lerMarcasRP(extra);
+              if (l3.secoes.length) { lido.secoes.push(...l3.secoes); txt = txt.replace(/@@\s*FIM[\s\S]*$/i, "") + "\n" + extra + "\n@@FIM"; }
+              if (r3.erro) erroRP = r3.erro;
+            } catch (e) { erroRP = e; }
+          }
+        }
         if (lido.secoes.length) { feitas[k] = txt; await guardar(); }
       }
       if (!lido.fim) { faltaram.push(k); if (lido.secoes.length > 1) lido.secoes.pop(); if (lido.secoes.length < 2) lido.secoes = []; } // a última veio cortada; com menos de 2 seções inteiras não vale
+      if (caps.length) { const ordem = x => { const i = caps.findIndex(c => c.num === capDaSecao(x)); return i < 0 ? 999 : i; }; lido.secoes.sort((a, b) => ordem(a) - ordem(b)); } // ordem do material
       if (lido.secoes.length) lidos.push(lido);
     }
     const lido = { titulo: lidos[0]?.titulo || "", minimo: [], secoes: [], fim: !faltaram.length && lidos.length === partes.length };
@@ -10342,9 +10386,10 @@ async function docResumo(r, questoes = []) {
   const es = r.es, L = (pt, e) => es ? e : pt, corpo = [];
   const figDados = async (s, p) => { const f = (s.figs || []).find(x => x.id === p.fig); let d = null; try { d = f && (await origTx("readonly", st => st.get(f.id)))?.data; } catch {} return d ? [f, d] : null; };
   for (const [i, s] of r.secoes.entries()) {
+    const capN = capDaSecao(s);
     corpo.push({ ...(i ? { pageBreak: "before" } : {}), margin: [0, i ? 0 : 14, 0, 10], columns: [
-      { width: 24, table: { widths: [24], body: [[{ text: String(i + 1), color: "#fff", bold: true, fontSize: 12, alignment: "center", fillColor: GU.roxo, margin: [0, 4, 0, 4] }]] }, layout: "noBorders" },
-      { width: "*", text: [{ text: limpaPDF(s.titulo), fontSize: 21, bold: true, color: GU.tinta }, ...(s.sub ? [{ text: "   " + limpaPDF(s.sub), fontSize: 10, color: GU.cinza }] : [])], margin: [0, 1, 0, 0] }], columnGap: 10 });
+      { width: capN.length > 2 ? 34 : 26, table: { widths: ["*"], body: [[{ text: capN || String(i + 1), color: "#fff", bold: true, fontSize: capN.length > 2 ? 10 : 12, alignment: "center", fillColor: GU.roxo, margin: [0, capN ? 9 : 4, 0, capN ? 9 : 4] }]] }, layout: "noBorders" },
+      { width: "*", stack: [...(capN ? [{ text: limpaPDF(s.sub || ("Capítulo " + capN)).toUpperCase(), fontSize: 8, bold: true, color: GU.rosa, characterSpacing: 1.2, margin: [0, 0, 0, 1] }] : []), { text: [{ text: limpaPDF(s.titulo).replace(/^(?:cap[ií]tulo|cap\.|unidad|unidade|tema|aula)\s*\S+\s*[-–—:.]?\s*/i, ""), fontSize: 21, bold: true, color: GU.tinta }, ...(s.sub && !capN ? [{ text: "   " + limpaPDF(s.sub), fontSize: 10, color: GU.cinza }] : [])] }], margin: [0, 1, 0, 0] }], columnGap: 10 });
     const P = s.partes || [];
     for (let k = 0; k < P.length; k++) {
       const p = P[k];
@@ -10352,6 +10397,7 @@ async function docResumo(r, questoes = []) {
       if (p.passos?.length) { corpo.push(guGrade(p.passos.slice(0, 8).map(([a, b], j) => guCartao([{ text: String(j + 1), color: GU.roxo, bold: true, fontSize: 8, margin: [0, 0, 0, 3] }, { text: [{ text: limpaPDF(a), bold: true }, ...(b ? [{ text: ": " }, ...guInl(b)] : [])], fontSize: 9.5 }])), 4 > p.passos.length ? p.passos.length : p.passos.length === 4 ? 2 : 3)); continue; }
       if (p.cartoes?.length) { corpo.push(guGrade(p.cartoes.slice(0, 9).map(([a, b]) => guCartao([{ text: limpaPDF(a), bold: true, fontSize: 11, color: GU.tinta, margin: [0, 0, 0, 4] }, { text: guInl(b), fontSize: 9 }])), p.cartoes.length === 4 ? 2 : 3)); continue; }
       if (p.caso) { corpo.push(guCaso(p.caso, es)); continue; }
+      if (p.oral?.trim()) { corpo.push({ unbreakable: true, ...guCartao([guRotulo(p.rotulo || L("Explicação oral", "Explicación oral"), "#0f766e"), { text: guInl(p.oral.trim()), fontSize: 10, lineHeight: 1.3, color: "#1f3b38" }], { fundo: "#eaf7f5", borda: "#c5e8e2", margin: [0, 6, 0, 10], pad: [11, 9, 11, 10] }) }); continue; }
       if (p.md !== undefined) {
         const toks = marked.lexer(p.md), prox = P[k + 1], fig = prox?.fig !== undefined ? await figDados(s, prox) : null;
         if (!fig) { corpo.push(...guBlocos(toks, es)); continue; }
