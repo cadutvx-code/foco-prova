@@ -187,8 +187,8 @@ export function bancoFirestore(projeto, token, buscar = fetch) {
       if (!r.ok) throw new Error("banco indisponível (" + r.status + ")");
       return (await r.json()).filter(x => x.document).map(x => ({ id: x.document.name.split("/").pop(), dados: campos(x.document.fields), versao: x.document.updateTime }));
     },
-    async somar(caminho, campo) {
-      const r = await chamar(`${raiz}:commit`, { method: "POST", body: JSON.stringify({ writes: [{ transform: { document: `${raiz}/${caminho}`, fieldTransforms: [{ fieldPath: campo, increment: { integerValue: "1" } }] } }] }) });
+    async somar(caminho, campo, qtd = 1) {
+      const r = await chamar(`${raiz}:commit`, { method: "POST", body: JSON.stringify({ writes: [{ transform: { document: `${raiz}/${caminho}`, fieldTransforms: [{ fieldPath: campo, increment: { integerValue: String(Math.round(qtd)) } }] } }] }) });
       if (!r.ok) throw new Error("banco indisponível (" + r.status + ")");
       return Number((await r.json()).writeResults?.[0]?.transformResults?.[0]?.integerValue || 0);
     },

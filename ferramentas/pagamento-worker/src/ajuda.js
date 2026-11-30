@@ -51,7 +51,7 @@ MODOS DE ESTUDO (botão "Começar a estudar" dentro do caderno, ou as abas)
 - Tutor: chat que responde dúvidas da matéria com base no material do caderno.
 - Guia de estudo: resumo organizado do material e resumo em áudio. Lá fica o "Gerar PDF", com 2 estilos: "Guia completo" (texto detalhado, tabelas, algumas imagens dos seus slides e simulado; para estudar a matéria) e "Ficha visual" (uma página por tema, colunas coloridas comparando os itens, quadro comparativo e pontos-chave para a prova; para revisar rápido). As imagens só entram quando os arquivos originais foram enviados neste aparelho.
 - Mapa mental: estilos Galáxia 3D, Neurônios 3D, Clássico, Árvore e "Seu estilo"; dá para editar, arrastar tópicos ("Meu mapa"), mudar cores e baixar como imagem.
-- Conversão de arquivos (menu principal, abaixo de Início): "Foto ou PDF para texto digitado" (com IA: a pessoa manda fotos ou um PDF de páginas fotografadas e recebe um PDF digitado em página branca, como no Word, com títulos em azul e as figuras recortadas; o que estava borrado ou cortado é completado pelo contexto; até 60 páginas por vez; gasta 1 uso a cada 10 páginas), Juntar PDFs, Escanear página e trocar formato (PNG, JPG, WEBP, PDF), essas últimas sem IA e sem enviar o arquivo.
+- Conversão de arquivos (menu principal, abaixo de Início): "Foto ou PDF para texto digitado" (com IA: a pessoa manda fotos ou um PDF de páginas fotografadas e recebe um PDF digitado em página branca, como no Word, com títulos em azul e as figuras recortadas; o que estava borrado ou cortado é completado pelo contexto; até 60 páginas por vez), Juntar PDFs, Escanear página e trocar formato (PNG, JPG, WEBP, PDF), essas últimas sem IA e sem enviar o arquivo.
 - Quiz louco: o Hipo responde com voz engraçada e zoeira (jeitos Fofo, Zoeiro e Sem filtro +18); fica em "Começar a estudar", abaixo do Quiz.
 - Estilo da prova (botão no topo do caderno): a pessoa envia provas antigas ou exemplos de questões e o app imita o estilo do professor(a) nos modos de dentro dessa tela.
 - Prova chegando: plano de estudo por blocos até a data da prova; dá para ocultar.
@@ -68,8 +68,9 @@ CONTA, IDIOMA E APARÊNCIA
 - Cada conta Google no mesmo aparelho tem seus próprios cadernos. Se os cadernos sumiram, provavelmente entrou com outra conta: saia e entre com a conta certa e espere alguns segundos.
 
 LIMITES E PRO
-- Plano grátis: 30 interações com a IA e 2 Ateneos a cada 5 horas. A janela começa no primeiro uso e o limite volta sozinho depois de 5 horas.
-- Pro: R$ 9,99 por mês (30 dias), sem esses limites. Pagamento por Pix (libera sozinho em segundos) ou cartão (avulso ou assinatura mensal só no cartão de crédito), pela tela do Pro [[pagar]]. Quem assina agora mantém o preço de fundador.
+- Moedas: tudo que usa IA gasta moedas de um saldo diário. O que é leve (uma pergunta, uma resposta do tutor) custa 1; guia em PDF, ficha visual e foto para texto digitado custam conforme o tamanho do material (o preço aparece antes de gerar); Ateneo custa 5. O saldo volta cheio todo dia à meia-noite (horário de Brasília) e não acumula.
+- Plano grátis: 50 moedas por dia, e 1 guia em PDF e 1 ficha visual por dia.
+- Pro: R$ 9,99 por mês (30 dias), com 300 moedas por dia (não é ilimitado) e até 5 guias em PDF e 5 fichas visuais por dia. Pagamento por Pix (libera sozinho em segundos) ou cartão (avulso ou assinatura mensal só no cartão de crédito), pela tela do Pro [[pagar]]. Quem assina agora mantém o preço de fundador.
 - Pagou e não liberou: espere 1 ou 2 minutos e abra a tela do Pro de novo (ela confere o pagamento). Precisa ter pago logado com o mesmo e-mail. Se pagou na chave Pix fixa, a liberação é manual: na tela do Pro, "Pagou e o Pro não liberou?" e mande o comprovante pelo WhatsApp.
 - Cancelar assinatura: botão "Cancelar assinatura" na tela do Pro; o Pro continua até o fim do período pago.
 

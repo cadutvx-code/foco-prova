@@ -9,6 +9,7 @@
 //         POST /ia { idToken, system, prompt, json, maxTokens } → IA RESERVA (quando a cota grátis do Gemini acaba): Groq → Cloudflare → OpenRouter
 //         POST /ajuda { pergunta, historico, idioma, idToken? } → agente da Central de ajuda (manual em ajuda.js)
 //         POST /grupo { idToken, acao, ... } → grupos por sala e matéria (grupos.js)
+//         POST /moedas { idToken, acao: "saldo" | "gastar", qtd } → saldo diário de moedas, descontado aqui (moedas.js)
 //         POST /webhook (aviso do Mercado Pago) → confere o pedido e libera
 // Segredos (wrangler secret put): MP_TOKEN (Access Token do Mercado Pago), SA_JSON (chave da conta de serviço do Firebase)
 
@@ -16,6 +17,7 @@ import { rotaGrupo, bancoFirestore } from "./grupos.js";
 import { rotaLembrete, enviarLembretes } from "./lembrete.js";
 import { liberarPro, estornarPro, precoDe, podeIA } from "./pro.js";
 import { montarPedidoAjuda, lerRespostaAjuda, podeAjuda } from "./ajuda.js";
+import { rotaMoedas } from "./moedas.js";
 
 const ORIGENS = ["https://hipocampo.web.app", "https://hipocampo.firebaseapp.com", "https://focoprova.web.app", "https://focoprova.firebaseapp.com", "http://localhost:47821", "http://localhost:47822"];
 
@@ -43,6 +45,7 @@ export default {
       if (rota === "/grupo") return json(req, await grupo(env, corpo));
       if (rota === "/ia") return await iaComLimite(req, env, email, corpo);
       if (rota === "/lembrete") return json(req, await rotaLembrete(await banco(env), env.VAPID_JWK, email, corpo));
+      if (rota === "/moedas") return json(req, await rotaMoedas(await banco(env), email, email === ADMIN_EMAIL, corpo));
       if (rota === "/pdf-cota") return json(req, await cotaPDF(env, email, corpo.acao, corpo.estilo));
       if (rota === "/criar") return json(req, await criarPix(env, email));
       if (rota === "/status") return json(req, await conferir(env, corpo.id, email));

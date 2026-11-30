@@ -4837,9 +4837,37 @@ function conferirValidade() {
 }
 const JANELA_GRATIS = 5 * 3600000; // o limite grátis volta 5 horas depois do 1º uso da janela
 /* ---------- Moedas: saldo diário para tudo que usa IA (grátis 50, Pro 300; volta cheio todo dia, não acumula).
-   O que é leve custa 1; guia, ficha, Ateneo e fotos custam conforme o tamanho. Fica no aparelho e na conta. ---------- */
+   O que é leve custa 1; guia, ficha, Ateneo e fotos custam conforme o tamanho.
+   Quem conta é o servidor (Worker /moedas, moedas/{dia}/alunos/{email}); o saldo no aparelho (fp-moedas) só serve para mostrar e
+   para o podeUsar responder na hora. Sem login, fica só no aparelho. O dia vira à meia-noite de Brasília (igual ao servidor). ---------- */
 const MOEDAS = { gratis: 50, pro: 300 }, CUSTO_ATENEO = 5;
-const diaMoedas = () => new Date().toLocaleDateString("en-CA");
+const diaMoedas = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+const MOEDAS_SRV = { fila: 0, timer: null, enviando: false, falhas: 0 };
+async function moedasServidor(acao, qtd) {
+  const idToken = await NUVEM.user.getIdToken();
+  const r = await prazo(fetch(PAG_AUTO + "/moedas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken, acao, qtd }) }), 15000);
+  const d = await r.json().catch(() => null); if (!r.ok || !d) throw new Error(d?.erro || "servidor " + r.status); return d;
+}
+// o servidor manda: o aparelho mostra o que ele disse (+ o que ainda está na fila para enviar)
+function moedasDoServidor(d) {
+  if (!d || d.admin || !d.dia) return;
+  lsSet("fp-moedas", { dia: d.dia, gastas: (Number(d.gastas) || 0) + (d.dia === diaMoedas() ? MOEDAS_SRV.fila : 0) });
+  const chip = $("#planoChip"); if (chip) chip.outerHTML = cartaoPlano();
+}
+async function sincronizarMoedas() { if (!NUVEM.user || ACESSO.admin) return; try { moedasDoServidor(await moedasServidor("saldo")); } catch (e) { console.warn("moedas:", e); } }
+// os gastos vão juntos a cada ~1,5 s (cada envio é 1 gravação no banco); se a rede falhar, tenta de novo depois
+function enviarMoedasDepois(ms = 1500) { clearTimeout(MOEDAS_SRV.timer); MOEDAS_SRV.timer = setTimeout(enviarMoedas, ms); }
+async function enviarMoedas() {
+  if (MOEDAS_SRV.enviando || !MOEDAS_SRV.fila || !NUVEM.user) return;
+  const qtd = Math.min(400, MOEDAS_SRV.fila); MOEDAS_SRV.fila -= qtd; MOEDAS_SRV.enviando = true;
+  try {
+    const d = await moedasServidor("gastar", qtd); MOEDAS_SRV.falhas = 0;
+    if (d.ok) moedasDoServidor(d);
+    else if (d.motivo === "saldo") moedasDoServidor({ ...d, gastas: d.limite }); // acabou no servidor: o aparelho também fica sem
+  } catch (e) { console.warn("moedas:", e); MOEDAS_SRV.fila += qtd; if (++MOEDAS_SRV.falhas <= 6) enviarMoedasDepois(15000 * MOEDAS_SRV.falhas); }
+  finally { MOEDAS_SRV.enviando = false; if (MOEDAS_SRV.fila && !MOEDAS_SRV.falhas) enviarMoedasDepois(); }
+}
+addEventListener("pagehide", () => { if (MOEDAS_SRV.fila) enviarMoedas(); });
 function moedas() { const m = { dia: "", gastas: 0, ...lsGet("fp-moedas", {}) }; if (m.dia !== diaMoedas()) { m.dia = diaMoedas(); m.gastas = 0; } return m; }
 const limiteMoedas = () => ACESSO.liberado ? MOEDAS.pro : MOEDAS.gratis;
 const saldoMoedas = () => ACESSO.admin ? Infinity : Math.max(0, limiteMoedas() - moedas().gastas);
@@ -5151,11 +5179,7 @@ async function verificarAcesso() {
     const m = { ini, n: mesma ? Math.max(lo.n, nN) : daqui ? lo.n : nN, ateneos: mesma ? Math.max(lo.ateneos, aN) : daqui ? lo.ateneos : aN };
     lsSet("fp-uso", m); if (m.n !== nv.n || m.ini !== nv.ini || m.ateneos !== nv.ateneos) F.setDoc(ref, m).catch(() => {});
   } catch {}
-  try {
-    const ref = F.doc(db, `${caminhoUser()}/conta/moedas`), d = await F.getDoc(ref), nv = d.exists() ? d.data() : {}, lo = moedas();
-    const m = { dia: lo.dia, gastas: nv.dia === lo.dia ? Math.max(lo.gastas, nv.gastas || 0) : lo.gastas };
-    lsSet("fp-moedas", m); if (m.gastas !== nv.gastas || m.dia !== nv.dia) F.setDoc(ref, m).catch(() => {});
-  } catch {}
+  await sincronizarMoedas(); // o saldo de moedas vem do servidor
   desenharConta(); render();
 }
 // Confere o limite antes de usar a IA. tipo: "ia" (perguntas, tutor, geração) ou "ateneo"
@@ -5170,9 +5194,9 @@ function podeUsar(tipo = "ia", custo = 1) {
 }
 function gastar(tipo = "ia", qtd = 1) {
   if (ACESSO.admin) return;
-  const m = moedas(); m.gastas += tipo === "ateneo" ? CUSTO_ATENEO * qtd : qtd;
-  lsSet("fp-moedas", m);
-  if (NUVEM.user) NUVEM.F.setDoc(NUVEM.F.doc(NUVEM.db, `${caminhoUser()}/conta/moedas`), m).catch(() => {});
+  const m = moedas(), c = Math.max(0, Math.round(tipo === "ateneo" ? CUSTO_ATENEO * qtd : qtd)); if (!c) return;
+  m.gastas += c; lsSet("fp-moedas", m); // mostra na hora; quem desconta de verdade é o servidor
+  if (NUVEM.user) { MOEDAS_SRV.fila += c; enviarMoedasDepois(c >= 5 ? 0 : 1500); }
   const chip = $("#planoChip"); if (chip) chip.outerHTML = cartaoPlano();
 }
 function cartaoPlano() {
@@ -5386,7 +5410,7 @@ function abrirPagamento(tipo) {
       <span class="selo-fundador">Preço de fundador</span></div>
     ${acabou}${estado}
     <div class="pro-fundador"><b>Preço de fundador:</b> quem assina agora paga <b>R$ ${reais(p.preco)}</b> enquanto mantiver a assinatura. O preço vai subir no futuro, <b>mas não para você.</b></div>
-    <ul class="pro-lista">${ok(`Perguntas, tutor, guias e flashcards sem limite`)}${ATENEO_ATIVO ? ok("Ateneos sem limite") : ""}${ok("Sem fidelidade: cancele quando quiser")}</ul>
+    <ul class="pro-lista">${ok(TT(`<b>${MOEDAS.pro} moedas por dia</b> (o grátis tem ${MOEDAS.gratis}) para perguntas, tutor, flashcards, guias${ATENEO_ATIVO ? " e Ateneo" : ""}`, `<b>${MOEDAS.pro} monedas por día</b> (el gratis tiene ${MOEDAS.gratis}) para preguntas, tutor, flashcards, guías${ATENEO_ATIVO ? " y Ateneo" : ""}`))}${ok(TT("Até 5 guias em PDF e 5 fichas visuais por dia", "Hasta 5 guías en PDF y 5 fichas visuales por día"))}${ok("Sem fidelidade: cancele quando quiser")}</ul>
     ${ACESSO.pedido ? `<div class="pro-estado"><b>Pedido enviado!</b> Assim que o Pix for confirmado, seu Pro é liberado.</div>` : ""}
     ${!p.pix ? `<div class="pro-estado">O pagamento ainda está sendo configurado. Tente de novo mais tarde.</div>` : `
     ${NUVEM.user ? "" : `<div class="pro-entrar"><span>Entre com o Google para o Pro ser liberado na sua conta.</span><button class="btn-google" data-act="entrar">${G_ICON}<span>Entrar com Google</span></button></div>`}
@@ -6508,7 +6532,7 @@ $("#cfgProvider").addEventListener("change", mostrarProvedor);
 $("#provaAntigaIn").addEventListener("change", e => { const fs = [...e.target.files]; e.target.value = ""; lerProvasAntigas(fs); });
 $("#novoArquivo").addEventListener("change", e => { S.novo.arquivos.push(...e.target.files); e.target.value = ""; desenharNovo(); });
 // Atualização automática: abas abertas por muito tempo (comum no celular) pegam a versão nova do site
-const VERSAO_APP = "2026-11-29-2217";
+const VERSAO_APP = "2026-11-29-2231";
 let ultimaChecagem = Date.now();
 async function checarVersao() {
   if (Date.now() - ultimaChecagem < 60000 || !/^https?:/.test(location.protocol)) return;
@@ -6862,7 +6886,6 @@ const UI_ES = {
   "cada pagamento vale 30 dias e você renova só se quiser. Avisamos": "cada pago vale 30 días y renuevas solo si quieres. Te avisamos",
   "— a IA ficou ocupada no meio. Pode gerar de novo para completar.": "— la IA quedó ocupada a mitad de camino. Puedes generar de nuevo para completar.",
   "📋 Pix copia e cola copiado! Cole na área Pix do app do seu banco.": "📋 ¡Pix copia y pega copiado! Pégalo en el área Pix de la app de tu banco.",
-  ", tutor, guias e flashcards sem limite, e a 👑 coroa no seu perfil.": ", tutor, guías y flashcards sin límite, y la 👑 corona en tu perfil.",
   "— entre com o Google aqui antes, para levar seus cadernos para lá.": "— entra con Google aquí antes, para llevar tus cuadernos allá.",
   "A IA está um pouco ocupada agora. Tente de novo em alguns segundos.": "La IA está un poco ocupada ahora. Intenta de nuevo en unos segundos.",
   "Assinatura cancelada. Seu Pro continua até o fim do período já pago.": "Suscripción cancelada. Tu Pro sigue hasta el fin del período ya pagado.",
@@ -7128,7 +7151,7 @@ const UI_ES = {
   "múltipla escolha (5 alternativas)": "opción múltiple (5 alternativas)",
   "🔒 Suba de nível estudando para liberar mais avatares.": "🔒 Sube de nivel estudiando para liberar más avatares.",
   "Adicionar material": "Agregar material", "Dúvidas, sugestões ou problemas? Fale com a gente:": "¿Dudas, sugerencias o problemas? Habla con nosotros:", "Contato (Instagram)": "Contacto (Instagram)", "Privacidade e termos": "Privacidad y términos", "Excluir minha conta": "Eliminar mi cuenta",
-  "Você atingiu o limite de uso grátis.": "Llegaste al límite de uso gratis.", "Ele volta em": "Vuelve en", ". Enquanto isso, você pode continuar sem limite com o Pro:": ". Mientras tanto, puedes seguir sin límite con el Pro:", "algumas horas": "algunas horas", "Interações grátis (a cada 5 h)": "Interacciones gratis (cada 5 h)",
+  "Você atingiu o limite de uso grátis.": "Llegaste al límite de uso gratis.", "Ele volta em": "Vuelve en", "algumas horas": "algunas horas", "Interações grátis (a cada 5 h)": "Interacciones gratis (cada 5 h)",
   "Ateneos grátis (a cada 5 h)": "Ateneos gratis (cada 5 h)",
   "Feedback": "Feedback", "💬 Enviar feedback": "💬 Enviar feedback", "Achou um problema ou teve uma ideia? Conta pra gente: cada mensagem é lida.": "¿Encontraste un problema o tienes una idea? Cuéntanos: leemos cada mensaje.",
   "Problema": "Problema", "Ideia": "Idea", "Outro": "Otro", "Escreva aqui… (ex.: o que aconteceu, em qual tela, o que você esperava)": "Escribe aquí… (ej.: qué pasó, en qué pantalla, qué esperabas)",
@@ -7187,7 +7210,7 @@ const UI_ES = {
   "Tempo da prova": "Tiempo del examen", "Sem limite": "Sin límite", "Ou digite outro tempo (minutos)": "O escribe otro tiempo (minutos)", "Começar a prova": "Empezar el examen",
   "Quantas questões de cada tipo": "Cuántas preguntas de cada tipo", "Verdadeiro ou falso": "Verdadero o falso", "Escolha pelo menos 1 questão de algum tipo.": "Elige al menos 1 pregunta de algún tipo.",
   "Preço de fundador": "Precio de fundador", "Preço de fundador:": "Precio de fundador:", "mas não para você.": "pero no para ti.", "/mês": "/mes",
-  "Perguntas, tutor, guias e flashcards sem limite": "Preguntas, tutor, guías y flashcards sin límite", "Ateneos sem limite": "Ateneos sin límite", "Sem fidelidade: cancele quando quiser": "Sin permanencia: cancela cuando quieras",
+"Sem fidelidade: cancele quando quiser": "Sin permanencia: cancela cuando quieras",
   "Entre com o Google para o Pro ser liberado na sua conta.": "Entra con Google para que el Pro se active en tu cuenta.", "Pagar com Pix": "Pagar con Pix", "Ou no cartão": "O con tarjeta",
   "Aponte a câmera do app do banco para o QR Code, ou copie o código e cole em Pix → Copia e cola.": "Apunta la cámara de la app del banco al código QR, o copia el código y pégalo en Pix → Copia e cola.",
   "Chave Pix (liberação manual pelo comprovante):": "Clave Pix (activación manual con el comprobante):", "Assinar no cartão de crédito (renova todo mês)": "Suscribirse con tarjeta de crédito (se renueva cada mes)",
