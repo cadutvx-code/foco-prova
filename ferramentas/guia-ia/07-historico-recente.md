@@ -1,0 +1,11 @@
+# Histórico recente (nov–dez 2026)
+- Publicação passou a ser pelo GitHub Actions (manual) — o PC não é mais obrigatório para publicar o site.
+- Ícone do app e mascote "Hipo" em preto e branco (Hipo colorido só no Quiz louco).
+- Conversor de arquivos no menu principal; escanear página; juntar PDFs.
+- Teste só gera pelo botão; Meu mapa com "+ Subtópico" e paleta; voz e login no Android corrigidos.
+- Ficha visual: uma por material, tipo próprio por conteúdo (não só "molde de micro").
+- Guia completo: novo estilo; sem questões no final; um capítulo por seção com número original; confere capítulos faltando; segue os pedidos do aluno.
+- Figuras em PDF escaneado; aviso quando não acha imagem.
+- Moedas (grátis 50 / Pro 300 por dia), contadas no servidor (`/moedas`).
+- Limite de PDF por estilo (grátis 1, Pro 5) — no código do Worker.
+- Ateneo: correção de termos médicos pela transcrição.
