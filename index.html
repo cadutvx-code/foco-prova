@@ -6609,7 +6609,7 @@ $("#cfgProvider").addEventListener("change", mostrarProvedor);
 $("#provaAntigaIn").addEventListener("change", e => { const fs = [...e.target.files]; e.target.value = ""; lerProvasAntigas(fs); });
 $("#novoArquivo").addEventListener("change", e => { S.novo.arquivos.push(...e.target.files); e.target.value = ""; desenharNovo(); });
 // Atualização automática: abas abertas por muito tempo (comum no celular) pegam a versão nova do site
-const VERSAO_APP = "2026-11-30-1042";
+const VERSAO_APP = "2026-12-04-0353";
 let ultimaChecagem = Date.now();
 async function checarVersao() {
   if (Date.now() - ultimaChecagem < 60000 || !/^https?:/.test(location.protocol)) return;
@@ -8069,6 +8069,7 @@ function xpSemana(qtd) {
   clearTimeout(S.rankT); S.rankT = setTimeout(enviarRanking, 4000);
 }
 async function enviarRanking() {
+  if (!RANKING_ATIVO) return;
   if (!NUVEM.user) return; const v = lsGet("fp-xp-semana", {}); if (v.semana !== semanaAtual() || RANK_OCULTO().xp) return;
   try { await NUVEM.F.setDoc(NUVEM.F.doc(NUVEM.db, `ranking/${v.semana}/pessoas/${NUVEM.user.uid}`), { nome: nomeCurto(nomeUser()), av: avatarDoPerfil(), turma: turmaUser(), xp: Math.round(v.xp), atualizado: Date.now() }); } catch (e) { console.warn("ranking", e); }
 }
@@ -8081,7 +8082,9 @@ async function carregarRanking() {
   } catch (e) { console.warn("ranking", e); S.ranking = { turma: t, lista: [], erro: true, quando: Date.now() }; }
   return S.ranking;
 }
+const RANKING_ATIVO = false; // ranking/placar público desligado (03/12/2026): com poucos usuários, passava a impressão de site vazio
 function cartaoRanking() {
+  if (!RANKING_ATIVO) return "";
   if (!NUVEM.user) return "";
   const r = S.ranking; if (!r || Date.now() - r.quando > 120000) { if (!S.carregandoRank) { S.carregandoRank = true; carregarRanking().finally(() => { S.carregandoRank = false; if (!atual() && !S.player) render(); }); } }
   const eu = NUVEM.user.uid, lista = r?.lista || [], pos = lista.findIndex(x => x.uid === eu);
@@ -8331,7 +8334,7 @@ function cartaoGrupos() {
   const l = meusGrupos(), uid = NUVEM.user.uid;
   return `<div class="card grupos-card"><div class="row" style="justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">${TT("Meus grupos", "Mis grupos")}</h3><button class="btn small ghost" data-act="gruposAbrir">${l.length ? TT("Entrar ou criar", "Entrar o crear") : TT("Abrir", "Abrir")}</button></div>
     ${l.length ? l.map(g => `<button class="grupo-linha" data-act="grupoVer" data-id="${esc(g.id)}"><span><b>${esc(g.nome)}</b><small>${esc(g.sala)} · ${g.membros.length} ${g.membros.length === 1 ? TT("pessoa", "persona") : TT("pessoas", "personas")}</small></span>${g.admin === uid && g.pendentes ? `<em>${g.pendentes} ${g.pendentes === 1 ? TT("pedido", "solicitud") : TT("pedidos", "solicitudes")}</em>` : ""}<span aria-hidden="true">›</span></button>`).join("")
-      : `<p class="muted" style="margin:6px 0 0;font-size:13.5px">${TT("Crie um grupo da sua sala e matéria, ou entre com a senha de 4 números, e dispute o ranking da semana.", "Crea un grupo de tu curso y materia, o entra con la clave de 4 números, y compite en el ranking de la semana.")}</p>`}</div>`;
+      : `<p class="muted" style="margin:6px 0 0;font-size:13.5px">${TT("Crie um grupo da sua sala e matéria, ou entre com a senha de 4 números, e estudem juntos.", "Crea un grupo de tu curso y materia, o entra con la clave de 4 números, y estudien juntos.")}</p>`}</div>`;
 }
 function desenharGrupos() {
   const el = $("#gruposCorpo"); if (!el) return;
@@ -8364,11 +8367,11 @@ function desenharGrupos() {
       <label>${TT("Qual matéria sua conta neste grupo", "Qué materia tuya cuenta en este grupo")}<select id="gpMinhaMat"><option value="">${TT("Nenhuma (não pontuar)", "Ninguna (no sumar)")}</option>${mats.map(m => `<option value="${esc(m)}" ${chaveGrupo(m) === chaveGrupo(minha) ? "selected" : ""}>${esc(m)}</option>`).join("")}</select></label>
       ${mats.length ? "" : `<div class="muted" style="font-size:12.5px">${TT("Seus cadernos ainda não têm matéria.", "Tus cuadernos aún no tienen materia.")}</div>`}
       ${adm ? `<button class="btn" data-act="grupoTela" data-id="painel">${TT("Painel do grupo", "Panel del grupo")}${g.pendentes ? ` (${g.pendentes})` : ""}</button>` : ""}
-      <h3 style="margin:4px 0 0">${TT("Ranking da semana", "Ranking de la semana")}</h3>
+      ${RANKING_ATIVO ? `      <h3 style="margin:4px 0 0">${TT("Ranking da semana", "Ranking de la semana")}</h3>
       ${G.rank === null ? `<p class="muted"><span class="spin"></span> ${TT("Carregando…", "Cargando…")}</p>` : G.rank === false ? `<p class="muted">${TT("Não consegui carregar o ranking agora.", "No pude cargar el ranking ahora.")}</p>`
         : `<div>${G.rank.map((x, i) => `<div class="rank-linha ${x.uid === uid ? "eu" : ""}"><span class="med">${i + 1}º</span><span class="avatar" style="width:30px;height:30px;cursor:default;flex:none">${x.av ? avatarHTML(30, x.av) : `<span style="font-size:13px">${esc((x.nome || "?")[0])}</span>`}</span><span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(x.nome)}${x.uid === g.admin ? ` <small class="muted">· ${TT("administra", "administra")}</small>` : ""}</span><small class="muted">${x.resp} ${x.resp === 1 ? TT("pergunta", "pregunta") : TT("perguntas", "preguntas")}</small><b>${x.xp} XP</b></div>`).join("")}</div>`}
       ${chaveOculto("g:" + g.id, TT("Aparecer neste ranking", "Aparecer en este ranking"))}
-      <div class="muted" style="font-size:12.5px">${TT("Zera toda segunda-feira. Os pontos podem levar até 1 minuto para aparecer.", "Se reinicia cada lunes. Los puntos pueden tardar hasta 1 minuto en aparecer.")}</div>${erro}
+      <div class="muted" style="font-size:12.5px">${TT("Zera toda segunda-feira. Os pontos podem levar até 1 minuto para aparecer.", "Se reinicia cada lunes. Los puntos pueden tardar hasta 1 minuto en aparecer.")}</div>${erro}` : ""}
       ${adm ? "" : `<div class="row" style="justify-content:flex-end"><button class="btn small danger" data-act="grupoSair" ${oc}>${TT("Sair do grupo", "Salir del grupo")}</button></div>`}`;
     return;
   }
@@ -8457,7 +8460,7 @@ function cartaoEntrada() {
     ["🔤", T("Tradutor PT ↔ ES na hora", "Traductor PT ↔ ES al instante"), T("Selecione qualquer termo e veja a tradução médica certinha.", "Selecciona cualquier término y mira la traducción médica correcta.")],
     ["🎤", T("Treino de Ateneo oral", "Práctica de Ateneo oral"), T("O professor pergunta em voz alta, você responde falando e leva nota.", "El profesor pregunta en voz alta, respondes hablando y te pone nota.")],
     ["🔁", T("Revisão do dia em 5 min", "Repaso del día en 5 min"), T("O que você está quase esquecendo, na hora certa.", "Lo que estás por olvidar, en el momento justo.")],
-    ["⚔️", T("Duelo com amigos", "Duelo con amigos"), T("Desafie a turma pelo WhatsApp e suba no ranking.", "Desafía a tu curso por WhatsApp y sube en el ranking.")],
+    ["⚔️", T("Duelo com amigos", "Duelo con amigos"), T("Desafie a turma pelo WhatsApp e veja quem acerta mais.", "Desafía a tu curso por WhatsApp y mira quién acierta más.")],
     ["🎧", T("Resumo em áudio", "Resumen en audio"), T("Ouça o capítulo no ônibus, como um podcast.", "Escucha el capítulo en el colectivo, como un podcast.")]
   ];
   return `<section class="entrada">
