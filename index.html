@@ -1587,7 +1587,7 @@ async function chamarGemini(s, { system, messages, schema, maxTokens, rotulo, ao
         generationConfig: { maxOutputTokens: limite, temperature: zoeira ? 1 : schema ? 0.6 : 0.8, ...(schema ? { responseMimeType: "application/json" } : {}) },
         ...(zoeira ? { safetySettings: [{ category: "HARM_CATEGORY_HARASSMENT", threshold: "BLOCK_ONLY_HIGH" }, { category: "HARM_CATEGORY_SEXUALLY_EXPLICIT", threshold: "BLOCK_MEDIUM_AND_ABOVE" }] } : {})
       });
-      const r = await prazo(modelo.generateContentStream({ contents }), 30000);
+      const r = await prazo(modelo.generateContentStream({ contents }), fundo ? 30000 : 15000); // na frente do aluno: modelo travado cede a vez em 15 s
       let texto = "", usoMeta = null, pronto = false;
       const it = r.stream[Symbol.asyncIterator]();
       try {
@@ -1627,16 +1627,17 @@ async function chamarGemini(s, { system, messages, schema, maxTokens, rotulo, ao
 
 async function chamar(opts) {
   const s = cfg();
-  let ultimo;
+  let ultimo, tentouReserva = false;
+  const reserva = async () => { tentouReserva = true; try { return { ok: await chamarReserva(opts) }; } catch (e) { console.warn("IA reserva:", e.message); return null; } };
   for (let volta = 0; volta < 3; volta++) {
+    // com o aluno esperando na tela: se a 1ª rodada do Gemini falhou, vai logo para a reserva (antes esperava 3 rodadas + pausas)
+    if (volta === 1 && !opts.fundo && !tentouReserva && !opts.sinal?.aborted && reservaPossivel(opts)) { const r = await reserva(); if (r) return r.ok; }
     if (volta) { await new Promise(r => setTimeout(r, volta * 5000)); for (const k in GEM_PAUSA) delete GEM_PAUSA[k]; }
     try { return await chamarGemini(s, opts); }
     catch (e) { ultimo = e; if (!e.reserva || opts.sinal?.aborted) break; console.warn("Gemini ocupado, tentando de novo:", e.message); }
   }
   // cota do Gemini acabou (ou ele falhou): IA reserva, sem a pessoa perceber
-  if (!opts.sinal?.aborted && reservaPossivel(opts)) {
-    try { return await chamarReserva(opts); } catch (e) { console.warn("IA reserva:", e.message); }
-  }
+  if (!tentouReserva && !opts.sinal?.aborted && reservaPossivel(opts)) { const r = await reserva(); if (r) return r.ok; }
   throw ultimo;
 }
 /* ---------- IA reserva (Groq / Cloudflare / OpenRouter, pelo nosso servidor) ----------
@@ -3522,13 +3523,16 @@ async function garantirFatos(c, mais = false) {
 // Escolhe os fatos do próximo lote: no máx. 1 revisão (fato errado há tempo) + fatos nunca perguntados
 async function escolherFatos(c, n) {
   const I = c.inteligente;
-  let F = await garantirFatos(c); if (!F) return null;
+  // o mapa de fatos é um pedido grande: se ainda não existe, este lote sai SEM ele (a 1ª pergunta não espera)
+  // e o mapa é feito em segundo plano para os próximos lotes. Copiar o mapa de outro caderno é instantâneo.
+  let F = await Promise.race([garantirFatos(c).catch(() => null), new Promise(ok => setTimeout(() => ok(null), 60))]); if (!F) return null;
   const agora = Date.now(), reservado = f => f.reserva && agora - f.reserva < 10 * 60000;
   // fato que já tem pergunta esperando (na fila ou guardada) não entra de novo: era isso que repetia a mesma pergunta reformulada
   const esperando = new Set([...(S.player?.tipo === "smart" && S.atual === c.id ? S.player.fila.slice(Math.max(0, S.player.i - 10)) : []), ...(I.banco || [])].map(x => x.fatoTxt).filter(Boolean));
   const revisao = F.lista.map((f, i) => ({ f, i })).filter(x => x.f.erros > 0 && !esperando.has(x.f.t) && !reservado(x.f) && (I.respondidas || 0) - (x.f.errouEm || 0) >= REVISAR_DEPOIS);
   let novos = F.lista.map((f, i) => ({ f, i })).filter(x => !x.f.usos && !reservado(x.f));
-  if (novos.length < n && (F.rodadas || 0) < 4) { try { F = await garantirFatos(c, true); novos = F.lista.map((f, i) => ({ f, i })).filter(x => !x.f.usos && !reservado(x.f)); } catch (e) { console.warn("mapa extra:", e.message); } }
+  // fatos acabando: mapeia mais em segundo plano (não trava a sessão) e usa o que já tem
+  if (novos.length < n + 6 && (F.rodadas || 0) < 4 && !S.mapeando[c.id]) garantirFatos(c, true).catch(e => console.warn("mapa extra:", e.message));
   const esc = [...revisao.slice(0, 1).map(x => ({ ...x, rev: true })), ...embaralhar(novos)].slice(0, n);
   for (const x of esc) x.f.reserva = agora;
   return esc.length ? esc : null;
@@ -6609,7 +6613,7 @@ $("#cfgProvider").addEventListener("change", mostrarProvedor);
 $("#provaAntigaIn").addEventListener("change", e => { const fs = [...e.target.files]; e.target.value = ""; lerProvasAntigas(fs); });
 $("#novoArquivo").addEventListener("change", e => { S.novo.arquivos.push(...e.target.files); e.target.value = ""; desenharNovo(); });
 // Atualização automática: abas abertas por muito tempo (comum no celular) pegam a versão nova do site
-const VERSAO_APP = "2026-12-04-0353";
+const VERSAO_APP = "2026-12-04-2300";
 let ultimaChecagem = Date.now();
 async function checarVersao() {
   if (Date.now() - ultimaChecagem < 60000 || !/^https?:/.test(location.protocol)) return;
