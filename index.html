@@ -4890,6 +4890,7 @@ function avisoLogin(cod, e) {
   else toast(TT("Não consegui entrar: ", "No pude iniciar sesión: ") + (e?.message || cod || e), true);
 }
 async function entrarGoogle() {
+  if (!NUVEM.auth) { try { await iniciarNuvem(); } catch {} }
   if (!NUVEM.auth) return toast(TT("O login ainda está carregando. Tente de novo em instantes.", "El inicio de sesión aún está cargando. Inténtalo de nuevo en un momento."), true);
   if (NAVEGADOR_EMBUTIDO) return toast(TT("O Google não deixa entrar por este navegador do aplicativo. Abra o site no Chrome (menu ⋮ → Abrir no navegador) e entre por lá.", "Google no permite iniciar sesión en este navegador de la aplicación. Abre el sitio en Chrome (menú ⋮ → Abrir en el navegador) e inicia sesión allí."), true);
   const prov = new NUVEM.A.GoogleAuthProvider();
@@ -4900,9 +4901,10 @@ async function entrarGoogle() {
   try { await NUVEM.A.signInWithPopup(NUVEM.auth, prov); }
   catch (e) {
     const cod = e?.code || ""; console.warn("login (janela):", cod, e?.message);
-    if (/popup-blocked|operation-not-supported|web-storage/i.test(cod)) await redirecionar();
-    else if (ANDROID && /popup-closed/.test(cod) && Date.now() - t0 < 2500) await redirecionar(); // fechou sozinha (Android): tenta pelo redirecionamento
-    else if (!/popup-closed|cancelled-popup/.test(cod)) avisoLogin(cod, e);
+    if (/popup-blocked|operation-not-supported|web-storage|internal-error/i.test(cod)) return redirecionar();
+    if (/popup-closed|cancelled-popup/.test(cod) && Date.now() - t0 < 4000) return redirecionar(); // popup fechou sozinha/bloqueio: tenta redirecionamento
+    if (/popup-closed|cancelled-popup/.test(cod)) return; // usuário fechou de propósito
+    avisoLogin(cod, e);
   }
 }
 async function sairConta() {
