@@ -1827,10 +1827,24 @@ async function abrirZips(files, nivel = 0) {
   }
   return out;
 }
+const ARQ_MAX = 40 * 1024 * 1024; // 40 MB por arquivo
+const ARQ_MAX_QTD = 30;
+const ARQ_EXT_OK = new Set(["pdf","pptx","docx","txt","md","csv","png","jpg","jpeg","webp","zip","heic","heif"]);
+function arquivoPermitido(f) {
+  const ext = (f.name || "").split(".").pop().toLowerCase();
+  if (!ARQ_EXT_OK.has(ext) && !/^image\//.test(f.type || "")) return TT(`Tipo não permitido: ${f.name}`, `Tipo no permitido: ${f.name}`);
+  if ((f.size || 0) > ARQ_MAX) return TT(`${f.name} é grande demais (máx. 40 MB).`, `${f.name} es demasiado grande (máx. 40 MB).`);
+  return "";
+}
 async function adicionarArquivos(files, destino = null, quieto = false) {
   const c = destino || atual(); if (!c) return;
   if (ehTodos(c)) return toast(TT("Adicione o material no caderno do capítulo: ele aparece aqui sozinho.", "Agrega el material en el cuaderno del capítulo: aparece aquí solo."), true);
+  const rejeitados = [];
+  files = Array.from(files || []).filter(f => { const msg = arquivoPermitido(f); if (msg) { rejeitados.push(msg); return false; } return true; });
+  if (rejeitados.length) toast(rejeitados[0], true);
   files = await abrirZips(files);
+  if (files.length > ARQ_MAX_QTD) { toast(TT(`Muitos arquivos de uma vez (máx. ${ARQ_MAX_QTD}).`, `Demasiados archivos a la vez (máx. ${ARQ_MAX_QTD}).`), true); files = files.slice(0, ARQ_MAX_QTD); }
+  if (!files.length) return;
   if (!quieto) toast(files.length > 1 ? `Lendo ${files.length} arquivos…` : "Lendo " + (files[0]?.name || "") + "…");
   // 3 arquivos ao mesmo tempo (antes era um de cada vez); a ordem da lista continua a mesma da escolha
   const lidos = Array(files.length); let prox = 0;

@@ -26,10 +26,23 @@ for raiz, _, nomes in os.walk(pasta):
         arquivos[rel] = h; por_hash[h] = gz
 print("arquivos:", len(arquivos))
 
-# 2) nova versão com cabeçalhos (sem cache no index para atualizações aparecerem na hora)
+# 2) nova versão com cabeçalhos (sem cache no index para atualizações aparecerem na hora) + segurança
+SEC = {
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains; preload",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), microphone=(self), geolocation=()",
+    "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
+    "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' https://*.googleapis.com https://*.gstatic.com https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.gstatic.com https://hipocampo-pagamento.pagamento-worker.workers.dev https://api.mercadopago.com https://cdn.jsdelivr.net https://unpkg.com; frame-src https://accounts.google.com https://hipocampo.firebaseapp.com https://*.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'"
+}
+SEC_HTML = {**SEC, "Cache-Control": "no-cache"}
 versao = req("POST", f"{API}/sites/{site}/versions", {"config": {"headers": [
-    {"glob": "/index.html", "headers": {"Cache-Control": "no-cache"}},
-    {"glob": "/", "headers": {"Cache-Control": "no-cache"}}]}})["name"]
+    {"glob": "/index.html", "headers": SEC_HTML},
+    {"glob": "/", "headers": SEC_HTML},
+    {"glob": "**/*.js", "headers": SEC},
+    {"glob": "**/*.html", "headers": SEC_HTML},
+    {"glob": "**/*", "headers": {"X-Content-Type-Options": "nosniff"}}]}})["name"]
 print("versão:", versao)
 
 # 3) informa os arquivos; envia só os que o Firebase ainda não tem

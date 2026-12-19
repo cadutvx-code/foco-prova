@@ -21,24 +21,63 @@ import { rotaMoedas } from "./moedas.js";
 
 const ORIGENS = ["https://hipocampo.web.app", "https://hipocampo.firebaseapp.com", "https://focoprova.web.app", "https://focoprova.firebaseapp.com", "http://localhost:47821", "http://localhost:47822"];
 
-function cors(req) {
+function origemPermitida(req) {
   const o = req.headers.get("Origin") || "";
-  return { "Access-Control-Allow-Origin": ORIGENS.includes(o) ? o : ORIGENS[0], "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type", "Vary": "Origin" };
+  return ORIGENS.includes(o) ? o : "";
 }
-const json = (req, dados, status = 200) => new Response(JSON.stringify(dados), { status, headers: { "Content-Type": "application/json", ...cors(req) } });
+function cors(req) {
+  const o = origemPermitida(req) || ORIGENS[0];
+  return { "Access-Control-Allow-Origin": o, "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, x-saude", "Access-Control-Max-Age": "600", "Vary": "Origin" };
+}
+const SEC = { "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "Permissions-Policy": "camera=(), microphone=(), geolocation=()", "Cache-Control": "no-store" };
+const json = (req, dados, status = 200) => new Response(JSON.stringify(dados), { status, headers: { "Content-Type": "application/json; charset=utf-8", ...SEC, ...cors(req) } });
+const LIMITE_CORPO = 64 * 1024;
+async function lerCorpo(req) {
+  const ct = (req.headers.get("Content-Type") || "").toLowerCase();
+  if (!ct.includes("application/json")) return { erro: "content-type" };
+  const txt = await req.text();
+  if (txt.length > LIMITE_CORPO) return { erro: "corpo grande" };
+  try { return JSON.parse(txt || "{}"); } catch { return { erro: "json invalido" }; }
+}
+const RL = new Map();
+function limiteReq(req, nome, max, janelaMs) {
+  const ip = req.headers.get("CF-Connecting-IP") || "sem-ip";
+  const k = nome + ":" + ip;
+  const agora = Date.now();
+  const v = RL.get(k);
+  if (!v || agora > v.ate) { RL.set(k, { n: 1, ate: agora + janelaMs }); return true; }
+  v.n++; return v.n <= max;
+}
+function limparRL() { const agora = Date.now(); if (RL.size < 500) return; for (const [k,v] of RL) if (agora > v.ate) RL.delete(k); }
 
 export default {
   // a cada 5 minutos: lembretes diários (wrangler.toml → [triggers])
   async scheduled(ev, env) { if (env.VAPID_JWK) { const r = await enviarLembretes(await banco(env), env.VAPID_JWK, ev.scheduledTime); if (r.enviados || r.apagados) console.log("lembretes", JSON.stringify(r)); } },
   async fetch(req, env) {
-    if (req.method === "OPTIONS") return new Response(null, { headers: cors(req) });
+    if (req.method === "OPTIONS") return new Response(null, { headers: { ...SEC, ...cors(req) } });
     const rota = new URL(req.url).pathname;
     try {
-      if (rota === "/" ) return json(req, { ok: true, servico: "pagamento Hipocampo Study" });
+      if (rota === "/") return json(req, { ok: true, servico: "pagamento Hipocampo Study" });
+      if (rota === "/webhook") {
+        if (req.method !== "POST") return json(req, { erro: "método não permitido" }, 405);
+        if (!limiteReq(req, "webhook", 120, 60000)) return json(req, { erro: "muitas tentativas" }, 429);
+        return await webhook(req, env);
+      }
+      if (rota === "/ia-saude") {
+        if (req.method !== "POST") return json(req, { erro: "método não permitido" }, 405);
+        if (!limiteReq(req, "saude", 10, 60000)) return json(req, { erro: "muitas tentativas" }, 429);
+        const r = await saudeIA(req, env);
+        return json(req, r._status ? (({_status,...x})=>x)(r) : r, r._status || 200);
+      }
       if (req.method !== "POST") return json(req, { erro: "método não permitido" }, 405);
-      if (rota === "/webhook") return await webhook(req, env);
-      if (rota === "/ia-saude") return json(req, await saudeIA(req, env)); // conferência das reservas (protegida por SAUDE_CHAVE)
-      const corpo = await req.json().catch(() => ({}));
+      const origem = origemPermitida(req);
+      if (!origem) return json(req, { erro: "origem não permitida" }, 403);
+      limparRL();
+      const limites = { "/ajuda":[30,60000], "/ia":[40,60000], "/grupo":[60,60000], "/moedas":[120,60000], "/pdf-cota":[60,60000], "/criar":[10,60000], "/status":[30,60000], "/cartao":[10,60000], "/status-cartao":[30,60000], "/assinar":[10,60000], "/assinatura":[30,60000], "/cancelar-assinatura":[10,60000], "/lembrete":[30,60000] };
+      const lim = limites[rota];
+      if (lim && !limiteReq(req, rota, lim[0], lim[1])) return json(req, { erro: "muitas tentativas, espere um pouco", codigo: "limite" }, 429);
+      const corpo = await lerCorpo(req);
+      if (corpo?.erro) return json(req, { erro: "pedido inválido" }, 400);
       if (rota === "/ajuda") return await rotaAjuda(req, env, corpo); // central de ajuda: também para quem não entrou
       const email = await emailDoLogin(env, corpo.idToken);
       if (!email) return json(req, { erro: "faça login com o Google de novo" }, 401);
@@ -56,7 +95,8 @@ export default {
       if (rota === "/cancelar-assinatura") return json(req, await cancelarAssinatura(env, email));
       return json(req, { erro: "rota desconhecida" }, 404);
     } catch (e) {
-      return json(req, { erro: String(e?.message || e).slice(0, 300) }, 500);
+      console.log("erro", rota, String(e?.message || e).slice(0, 180));
+      return json(req, { erro: "erro interno" }, 500);
     }
   }
 };
@@ -225,18 +265,44 @@ async function conferir(env, id, emailPedido) {
   return { pago: true, expira };
 }
 
-// Aviso do Mercado Pago: não confia no conteúdo, só no id — e confere direto na API com o nosso token
+async function hmacHex(chave, msg) {
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(chave), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(msg));
+  return [...new Uint8Array(sig)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+function seguroIgual(a, b) {
+  if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0;
+}
+async function assinaturaMpOk(req, env, dataId) {
+  const segredo = String(env.MP_WEBHOOK_SECRET || "").trim();
+  if (!segredo) return { ok: true, semSegredo: true }; // sem segredo configurado: mantém compatibilidade (confirmação real é pela API do MP)
+  const xs = req.headers.get("x-signature") || "";
+  const reqId = req.headers.get("x-request-id") || "";
+  const ts = (xs.match(/ts=([^,]+)/) || [])[1] || "";
+  const v1 = (xs.match(/v1=([^,]+)/) || [])[1] || "";
+  if (!ts || !v1 || !dataId) return { ok: false };
+  const manifest = `id:${dataId};request-id:${reqId};ts:${ts};`;
+  const calc = await hmacHex(segredo, manifest);
+  return { ok: seguroIgual(calc, String(v1).toLowerCase()) };
+}
+// Aviso do Mercado Pago: confirma assinatura (se MP_WEBHOOK_SECRET configurado) e SEMPRE confere o pagamento direto na API com o nosso token
 async function webhook(req, env) {
-  const corpo = await req.json().catch(() => ({}));
+  const ct = (req.headers.get("Content-Type") || "").toLowerCase();
+  let corpo = {};
+  if (ct.includes("application/json")) { corpo = await lerCorpo(req); if (corpo?.erro) return new Response("bad request", { status: 400 }); }
+  else { try { corpo = JSON.parse(await req.text() || "{}"); } catch { corpo = {}; } }
   const url = new URL(req.url);
   const bruto = corpo?.data?.id || url.searchParams.get("data.id") || url.searchParams.get("id");
   const tipo = corpo?.type || url.searchParams.get("type") || url.searchParams.get("topic") || "";
+  const ass = await assinaturaMpOk(req, env, bruto ? String(bruto).toLowerCase() : "");
+  if (!ass.ok) { console.log("webhook assinatura inválida", tipo, String(bruto||"").slice(0,40)); return new Response("forbidden", { status: 403 }); }
+  if (ass.semSegredo) console.log("webhook sem MP_WEBHOOK_SECRET (configure para validar assinatura)");
   if (/subscription|preapproval/i.test(tipo)) {
-    try { if (bruto) await avisoAssinatura(env, tipo, String(bruto)); } catch (e) { console.log("webhook assinatura", tipo, bruto, e.message); }
+    try { if (bruto) await avisoAssinatura(env, tipo, String(bruto)); } catch (e) { console.log("webhook assinatura", tipo, String(bruto).slice(0,40), e.message); }
     return new Response("ok", { status: 200 });
   }
   const id = bruto ? (/payment/i.test(tipo) || /^\d+$/.test(String(bruto)) ? "pay_" + bruto : String(bruto)) : null;
-  if (id) { try { await conferir(env, id, null); } catch (e) { console.log("webhook", id, e.message); } }
+  if (id) { try { await conferir(env, id, null); } catch (e) { console.log("webhook", String(id).slice(0,40), e.message); } }
   return new Response("ok", { status: 200 });
 }
 
@@ -385,7 +451,7 @@ async function iaReserva(env, { system = "", prompt = "", json: querJSON = false
 // testa cada IA reserva com uma pergunta curta (só com o cabeçalho x-saude = SAUDE_CHAVE)
 async function saudeIA(req, env) {
   const sc = String(env.SAUDE_CHAVE || "").replace(/^﻿/, "").trim();
-  if (!sc || String(req.headers.get("x-saude") || "").trim() !== sc) return { erro: "proibido" };
+  if (!sc || String(req.headers.get("x-saude") || "").trim() !== sc) return { erro: "proibido", _status: 403 };
   const pergunta = [{ role: "user", content: 'Onde são produzidos os glóbulos vermelhos no adulto? 0) coração 1) fígado 2) medula óssea 3) pulmões. Responda só JSON {"correta": índice}' }];
   const out = [];
   const testar = async (nome, url, chave, model) => {
